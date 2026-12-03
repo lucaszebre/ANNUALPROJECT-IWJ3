@@ -52,6 +52,7 @@ class LessonPageController extends Controller
 
     public function complete(Request $request, Lesson $lesson): RedirectResponse
     {
+        $this->authorizeCurrentOrganization($lesson);
         Gate::authorize('view', $lesson);
 
         /** @var User $user */
