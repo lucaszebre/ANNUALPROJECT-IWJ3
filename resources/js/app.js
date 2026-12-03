@@ -1,5 +1,3 @@
-import './bootstrap';
-
 document.addEventListener('alpine:init', () => {
     Alpine.data('hlsLessonPlayer', () => ({
         hls: null,
@@ -17,7 +15,7 @@ document.addEventListener('alpine:init', () => {
             }
 
             try {
-                const { default: Hls } = await import('hls.js');
+                const { default: Hls } = await import('https://cdn.jsdelivr.net/npm/hls.js@1.6.13/+esm');
                 if (!Hls.isSupported()) {
                     this.error = true;
                     return;
