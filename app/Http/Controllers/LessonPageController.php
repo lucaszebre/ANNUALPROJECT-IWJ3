@@ -15,6 +15,7 @@ class LessonPageController extends Controller
 {
     public function show(Lesson $lesson): View
     {
+        $this->authorizeCurrentOrganization($lesson);
         Gate::authorize('view', $lesson);
 
         $lesson->load(['course.lessons.video', 'video']);
@@ -39,6 +40,14 @@ class LessonPageController extends Controller
                 'allow_unsafe_links' => false,
             ]),
         ]);
+    }
+
+    private function authorizeCurrentOrganization(Lesson $lesson): void
+    {
+        abort_unless(
+            $lesson->organization_id === request()->session()->get('current_organization_id'),
+            404,
+        );
     }
 
     public function complete(Request $request, Lesson $lesson): RedirectResponse
