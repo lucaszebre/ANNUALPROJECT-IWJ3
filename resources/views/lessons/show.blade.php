@@ -1,7 +1,7 @@
 <x-layouts.app :title="$lesson->title" active="learning">
     <div class="page-x py-8 sm:py-10">
         <nav aria-label="Fil d’Ariane" class="mb-6 text-sm text-muted">
-            <a href="{{ route('learning') }}" class="hover:text-primary">Mes apprentissages</a>
+            <span>Mes apprentissages</span>
             <span class="mx-2" aria-hidden="true">/</span>
             <span>{{ $course->title }}</span>
         </nav>
