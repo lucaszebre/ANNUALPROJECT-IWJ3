@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\MemberRole;
 use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -20,10 +19,7 @@ class CommentPolicy
 
     public function create(User $user, Lesson $lesson): bool
     {
-        $course = $lesson->course()->first();
-
-        return $course instanceof Course
-            && app(CoursePolicy::class)->canAccessCourse($user, $course);
+        return app(LessonPolicy::class)->view($user, $lesson);
     }
 
     public function update(User $user, Comment $comment): bool
@@ -55,14 +51,15 @@ class CommentPolicy
 
     public function moderate(User $user, Comment $comment): bool
     {
-        $organizationId = request()->hasSession()
-            ? request()->session()->get('current_organization_id')
-            : null;
+        $lesson = $comment->lesson()->first();
 
-        return $this->view($user, $comment)
-            && $user->memberships()
-                ->where('organization_id', $organizationId)
-                ->whereIn('role', [MemberRole::Teacher->value, MemberRole::Admin->value])
-                ->exists();
+        if (! $lesson instanceof Lesson) {
+            return false;
+        }
+
+        $course = $lesson->course()->first();
+
+        return $course instanceof Course
+            && app(CoursePolicy::class)->canManageCourse($user, $course);
     }
 }

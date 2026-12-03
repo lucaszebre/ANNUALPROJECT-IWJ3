@@ -33,14 +33,25 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Comment::class, CommentPolicy::class);
 
         // Role checks used by the navigation (@can), scoped to the selected organisation.
-        Gate::define('teach', fn (User $user) => $user->memberships()
-            ->where('organization_id', request()->session()->get('current_organization_id'))
-            ->whereIn('role', [MemberRole::Teacher, MemberRole::Admin])
-            ->exists());
+        Gate::define('teach', function (User $user): bool {
+            $organizationId = request()->hasSession()
+                ? request()->session()->get('current_organization_id')
+                : null;
 
-        Gate::define('administer', fn (User $user) => $user->memberships()
-            ->where('organization_id', request()->session()->get('current_organization_id'))
-            ->where('role', MemberRole::Admin)
-            ->exists());
+            if (! is_string($organizationId)) {
+                return false;
+            }
+
+            return in_array($user->roleIn($organizationId), [MemberRole::Teacher, MemberRole::Admin], true);
+        });
+
+        Gate::define('administer', function (User $user): bool {
+            $organizationId = request()->hasSession()
+                ? request()->session()->get('current_organization_id')
+                : null;
+
+            return is_string($organizationId)
+                && $user->roleIn($organizationId) === MemberRole::Admin;
+        });
     }
 }

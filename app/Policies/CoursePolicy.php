@@ -10,7 +10,9 @@ class CoursePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $this->isMemberOfCurrentOrganization($user);
+        $organizationId = $this->currentOrganizationId();
+
+        return $organizationId !== null && $user->roleIn($organizationId) !== null;
     }
 
     public function view(User $user, Course $course): bool
@@ -20,7 +22,10 @@ class CoursePolicy
 
     public function create(User $user): bool
     {
-        return $this->hasRole($user, [MemberRole::Teacher, MemberRole::Admin]);
+        $organizationId = $this->currentOrganizationId();
+
+        return $organizationId !== null
+            && in_array($user->roleIn($organizationId), [MemberRole::Teacher, MemberRole::Admin], true);
     }
 
     public function update(User $user, Course $course): bool
@@ -45,37 +50,30 @@ class CoursePolicy
 
     public function canManageCourse(User $user, Course $course): bool
     {
-        if (! $this->canAccessCourse($user, $course)) {
+        $role = $this->roleInCurrentOrganization($user, $course);
+
+        if ($role === null) {
             return false;
         }
 
-        return $this->hasRole($user, [MemberRole::Admin])
-            || ($this->hasRole($user, [MemberRole::Teacher]) && $course->owner_id === $user->getKey());
+        return $role === MemberRole::Admin
+            || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey());
     }
 
     public function canAccessCourse(User $user, Course $course): bool
     {
-        return $course->organization_id === $this->currentOrganizationId()
-            && $this->isMemberOfCurrentOrganization($user);
+        return $this->roleInCurrentOrganization($user, $course) !== null;
     }
 
-    private function isMemberOfCurrentOrganization(User $user): bool
+    public function roleInCurrentOrganization(User $user, Course $course): ?MemberRole
     {
-        return $this->currentOrganizationId() !== null
-            && $user->memberships()
-                ->where('organization_id', $this->currentOrganizationId())
-                ->exists();
-    }
+        $organizationId = $this->currentOrganizationId();
 
-    /**
-     * @param  list<MemberRole>  $roles
-     */
-    private function hasRole(User $user, array $roles): bool
-    {
-        return $user->memberships()
-            ->where('organization_id', $this->currentOrganizationId())
-            ->whereIn('role', array_map(static fn (MemberRole $role): string => $role->value, $roles))
-            ->exists();
+        if ($organizationId === null || $course->organization_id !== $organizationId) {
+            return null;
+        }
+
+        return $user->roleIn($organizationId);
     }
 
     private function currentOrganizationId(): ?string

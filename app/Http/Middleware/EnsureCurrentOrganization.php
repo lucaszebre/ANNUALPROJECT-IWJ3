@@ -34,8 +34,6 @@ class EnsureCurrentOrganization
                 ]);
         }
 
-        $request->attributes->set('current_organization', $organization);
-
         return $next($request);
     }
 }

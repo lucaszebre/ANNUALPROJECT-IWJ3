@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\CourseStatus;
+use App\Enums\MemberRole;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
@@ -21,13 +22,14 @@ class LessonPolicy
             return false;
         }
 
-        $coursePolicy = app(CoursePolicy::class);
+        $role = app(CoursePolicy::class)->roleInCurrentOrganization($user, $course);
 
-        if (! $coursePolicy->canAccessCourse($user, $course)) {
+        if ($role === null) {
             return false;
         }
 
-        if ($user->can('update', $course)) {
+        if ($role === MemberRole::Admin
+            || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey())) {
             return true;
         }
 
