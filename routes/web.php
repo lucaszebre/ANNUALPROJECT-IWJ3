@@ -1,11 +1,11 @@
 <?php
 
-use App\\Http\\Controllers\\LessonPageController;
-use App\\Http\\Controllers\\LessonVideoUploadController;
-use App\\Http\\Controllers\\OrganizationSelectionController;
-use App\\Http\\Controllers\\ProfileController;
-use App\\Http\\Controllers\\VideoPlaylistController;
-use Illuminate\\Support\\Facades\\Route;
+use App\Http\Controllers\LessonPageController;
+use App\Http\Controllers\LessonVideoUploadController;
+use App\Http\Controllers\OrganizationSelectionController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\VideoPlaylistController;
+use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
 
