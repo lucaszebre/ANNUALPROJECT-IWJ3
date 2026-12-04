@@ -116,6 +116,13 @@ it('refuses an enrolled student while the course is not published', function () 
         ->assertForbidden();
 });
 
+it('sends a member who has not picked an organisation to the selection page', function () {
+    $this->actingAs($this->student)
+        ->withSession(['current_organization_id' => null])
+        ->get(route('videos.hls.master', $this->video))
+        ->assertRedirect(route('organizations.select'));
+});
+
 it('refuses guests', function () {
     $this->getJson(route('videos.hls.master', $this->video))->assertUnauthorized();
 });
