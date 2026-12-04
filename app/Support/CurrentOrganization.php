@@ -9,9 +9,9 @@ use Illuminate\Validation\Rules\Exists;
  * The organisation the current request works in (docs/data-model.md, decision 4.1).
  *
  * Set by ResolveCurrentOrganization from the session, only once the user is checked to be a
- * member of it. A signed-in user without one sees no organisation's data (`isLocked`).
- * Visitors, console commands and queued jobs have none and are not filtered.
- * Registered as a scoped singleton: reset between requests and jobs.
+ * member of it. A web request without one sees no organisation's data (`isLocked`). Queued
+ * jobs set it with the InOrganization job middleware. Console commands have none and are not
+ * filtered. Registered as a scoped singleton: reset between requests and jobs.
  */
 final class CurrentOrganization
 {
@@ -42,6 +42,27 @@ final class CurrentOrganization
     public function isLocked(): bool
     {
         return $this->locked;
+    }
+
+    /**
+     * Runs the callback in an organisation, then puts back the previous state (a job run by the
+     * sync queue inside a request must not change the request's organisation).
+     *
+     * @template TResult
+     *
+     * @param  callable(): TResult  $callback
+     * @return TResult
+     */
+    public function within(string $id, callable $callback): mixed
+    {
+        [$previousId, $previousLocked] = [$this->id, $this->locked];
+        $this->set($id);
+
+        try {
+            return $callback();
+        } finally {
+            [$this->id, $this->locked] = [$previousId, $previousLocked];
+        }
     }
 
     public function forget(): void

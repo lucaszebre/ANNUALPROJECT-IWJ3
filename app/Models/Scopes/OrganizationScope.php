@@ -8,9 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 
 /**
- * Limits every query to the current organisation. A signed-in user without one sees nothing.
- * Visitors, console commands and queued jobs are not filtered; a public page that lists
- * several organisations' data (the catalogue) must not rely on a signed-in user's scope.
+ * Limits every query to the current organisation. A web request without one (visitor, or
+ * signed-in user who has not picked one) sees nothing: a public page that lists several
+ * organisations' data (the catalogue) removes this scope explicitly. Queued jobs set the
+ * organisation with the InOrganization job middleware. Only console commands and seeders run
+ * unfiltered.
  *
  * @implements Scope<Model>
  */

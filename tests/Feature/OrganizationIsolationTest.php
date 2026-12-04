@@ -1,5 +1,8 @@
 <?php
 
+use App\Jobs\Middleware\InOrganization;
+use App\Jobs\TranscodeVideo;
+use App\Jobs\TranscribeVideo;
 use App\Models\Category;
 use App\Models\Comment;
 use App\Models\CommentReport;
@@ -76,9 +79,65 @@ it('only lists the rows of the current organisation, on every tenant table', fun
         ->and(Lesson::pluck('organization_id')->unique()->all())->toBe([$this->orgA->id]);
 });
 
-it('does not filter when no organisation is set, for visitors, commands and jobs', function () {
+it('does not filter console commands, which have no organisation', function () {
     expect(Course::count())->toBe(2);
 });
+
+it('shows nothing of any organisation to a visitor', function () {
+    $lessonA = Lesson::factory()->for($this->courseA)->create();
+    Video::factory()->for($lessonA)->create(['organization_id' => $this->orgA->id]);
+    Comment::factory()->for($lessonA)->create(['organization_id' => $this->orgA->id]);
+
+    Route::middleware('web')->get('/_test/public/courses/{course}', fn (Course $course) => $course->title);
+    Route::middleware('web')->get('/_test/public/counts', fn () => [
+        Course::count(), Lesson::count(), Video::count(), Comment::count(), Submission::count(),
+    ]);
+
+    $this->get("/_test/public/courses/{$this->courseA->id}")->assertNotFound();
+    $this->get('/_test/public/counts')->assertExactJson([0, 0, 0, 0, 0]);
+});
+
+it('lets a public page read every organisation only by removing the scope explicitly', function () {
+    Route::middleware('web')->get('/_test/public/catalogue', fn () => Course::withoutGlobalScope(OrganizationScope::class)->count());
+
+    $this->get('/_test/public/catalogue')->assertSee('2');
+});
+
+it('runs a job in its organisation only', function () {
+    $job = new class
+    {
+        public ?string $seen = 'not run';
+    };
+
+    (new InOrganization($this->orgA->id))->handle($job, function (object $job) {
+        $job->seen = Course::find($this->courseB->id)?->id;
+
+        expect(Course::pluck('id')->all())->toBe([$this->courseA->id])
+            ->and(fn () => Category::create(['organization_id' => $this->orgB->id, 'name' => 'Intrus', 'slug' => 'intrus']))
+            ->toThrow(LogicException::class, 'Cannot create a Category in another organisation.');
+    });
+
+    expect($job->seen)->toBeNull()
+        ->and(app(CurrentOrganization::class)->id())->toBeNull();
+});
+
+it('puts back the organisation of the request after a job, even when it fails', function () {
+    $organization = app(CurrentOrganization::class);
+    $organization->lock();
+
+    expect(fn () => (new InOrganization($this->orgA->id))->handle(new stdClass, fn () => throw new RuntimeException('boom')))
+        ->toThrow(RuntimeException::class, 'boom');
+
+    expect($organization->id())->toBeNull()
+        ->and($organization->isLocked())->toBeTrue();
+});
+
+it('runs the video jobs in the organisation of their video', function (string $job) {
+    $lesson = Lesson::factory()->for($this->courseB)->create();
+    $video = Video::factory()->for($lesson)->create(['organization_id' => $this->orgB->id]);
+
+    expect((new $job($video))->middleware())->toEqual([new InOrganization($this->orgB->id)]);
+})->with([TranscodeVideo::class, TranscribeVideo::class]);
 
 it('fills the organisation of new rows and refuses another one', function () {
     workIn($this->orgA);
