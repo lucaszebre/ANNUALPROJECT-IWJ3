@@ -31,7 +31,7 @@
         <span class="col-start-2 text-2xs text-muted sm:col-start-auto lg:col-start-2 xl:col-start-auto">
             @if ($locked)
                 Verrouillée
-                <span class="sr-only">: terminez d’abord {{ $missing->pluck('title')->implode(', ') }}</span>
+                @if ($missing->isNotEmpty())<span class="sr-only">: terminez d’abord {{ $missing->pluck('title')->implode(', ') }}</span>@endif
             @else
                 {{ $lesson->contentSummary() }}
             @endif

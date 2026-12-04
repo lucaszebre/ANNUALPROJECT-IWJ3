@@ -21,11 +21,11 @@
             <x-button :href="$filter([])" :variant="$noFilter ? 'primary' : 'secondary'" :aria-current="$noFilter ? 'true' : null">Tous les cours</x-button>
             @foreach ($categories as $category)
                 @php($active = $activeCategory === $category->slug)
-                <x-button :href="$filter(['categorie' => $category->slug])" :variant="$active ? 'primary' : 'secondary'" :aria-current="$active ? 'true' : null">{{ $category->name }}</x-button>
+                <x-button :href="$filter(['categorie' => $category->slug, 'niveau' => $activeLevel?->value])" :variant="$active ? 'primary' : 'secondary'" :aria-current="$active ? 'true' : null">{{ $category->name }}</x-button>
             @endforeach
             @foreach ($levels as $level)
                 @php($active = $activeLevel === $level)
-                <x-button :href="$filter(['niveau' => $level->value])" :variant="$active ? 'primary' : 'secondary'" :aria-current="$active ? 'true' : null">{{ $level->label() }}</x-button>
+                <x-button :href="$filter(['categorie' => $activeCategory, 'niveau' => $level->value])" :variant="$active ? 'primary' : 'secondary'" :aria-current="$active ? 'true' : null">{{ $level->label() }}</x-button>
             @endforeach
         </nav>
 

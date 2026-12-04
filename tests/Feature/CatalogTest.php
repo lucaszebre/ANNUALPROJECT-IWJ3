@@ -49,6 +49,38 @@ it('filters the catalogue by search, category and level', function () {
         ->assertSee('Aucun cours trouvé');
 });
 
+it('finds a course by the name of its teacher', function () {
+    $teacher = User::factory()->create(['name' => 'Ada Lovelace']);
+    publishedCourse(['title' => 'Découvrir PHP', 'owner_id' => $teacher->id]);
+    publishedCourse(['title' => 'SQL et PostgreSQL']);
+
+    $this->get(route('catalog', ['q' => 'lovelace']))
+        ->assertSee('Découvrir PHP')->assertDontSee('SQL et PostgreSQL');
+});
+
+it('offers every level and keeps the other filter in the filter links', function () {
+    publishedCourse(['title' => 'Compilateurs', 'level' => CourseLevel::Advanced]);
+    publishedCourse(['title' => 'Découvrir PHP', 'category_id' => $this->web->id, 'level' => CourseLevel::Beginner]);
+
+    $this->get(route('catalog', ['niveau' => 'beginner']))
+        ->assertSee(CourseLevel::Advanced->label())
+        ->assertSee('categorie=web&amp;niveau=beginner', false);
+
+    $this->get(route('catalog', ['niveau' => 'advanced']))->assertSee('Compilateurs');
+});
+
+it('shows one button for a category that several organisations have', function () {
+    $other = Organization::factory()->create();
+    $otherWeb = Category::factory()->for($other)->create(['name' => 'Développement web', 'slug' => 'web']);
+    publishedCourse(['title' => 'Découvrir PHP', 'category_id' => $this->web->id]);
+    Course::factory()->published()->for($other)->create(['title' => 'Laravel ailleurs', 'category_id' => $otherWeb->id]);
+
+    $response = $this->get(route('catalog', ['categorie' => 'web']))
+        ->assertSee('Découvrir PHP')->assertSee('Laravel ailleurs');
+
+    expect(substr_count($response->getContent(), '>Développement web</'))->toBe(1);
+});
+
 it('ignores array query parameters instead of failing', function () {
     publishedCourse(['title' => 'Découvrir PHP']);
 

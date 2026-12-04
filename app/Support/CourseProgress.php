@@ -47,12 +47,6 @@ class CourseProgress
         return $this->prerequisites->isNotEmpty();
     }
 
-    public function isEnrolled(): bool
-    {
-        return $this->user !== null
-            && $this->user->enrolledCourses()->whereKey($this->course->id)->exists();
-    }
-
     public function isCompleted(Lesson $lesson): bool
     {
         return $this->completed->contains($lesson->id);

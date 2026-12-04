@@ -43,7 +43,9 @@ class CatalogController extends Controller
             ->withCount(['lessons' => self::unscoped()])
             ->when($search !== '', function ($query) use ($search) {
                 $pattern = '%'.addcslashes($search, '%_\\').'%';
-                $query->whereAny(['title', 'description'], 'ilike', $pattern);
+                $query->where(fn ($query) => $query
+                    ->whereAny(['title', 'description'], 'ilike', $pattern)
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('name', 'ilike', $pattern)));
             })
             ->when($category, fn ($query) => $query->whereHas(
                 'category',
@@ -59,12 +61,15 @@ class CatalogController extends Controller
         $categories = Category::withoutGlobalScope(OrganizationScope::class)
             ->whereIn('id', Course::visibleTo($user)->select('category_id'))
             ->orderBy('name')
-            ->get();
+            ->get()
+            // Several organisations can have the same category: one button per slug.
+            ->unique('slug')
+            ->values();
 
         return view('catalog.index', [
             'courses' => $courses,
             'categories' => $categories,
-            'levels' => [CourseLevel::Beginner, CourseLevel::Intermediate],
+            'levels' => CourseLevel::cases(),
             'search' => $search,
             'activeCategory' => $category,
             'activeLevel' => $level,
