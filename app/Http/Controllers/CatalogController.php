@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Enums\CourseLevel;
 use App\Models\Category;
 use App\Models\Course;
+use App\Models\Scopes\OrganizationScope;
 use App\Support\CourseProgress;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +17,16 @@ use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
+    /**
+     * The courses come from Course::visibleTo, which already picks which organisations a user
+     * may see: their related rows are read without the tenant scope too, or a visitor (who has
+     * no organisation) would get courses with no category and no lessons.
+     */
+    private static function unscoped(): Closure
+    {
+        return fn (Builder|Relation $query) => $query->withoutGlobalScope(OrganizationScope::class);
+    }
+
     /**
      * The catalogue: published courses, filtered by search, category or level.
      */
@@ -25,13 +39,16 @@ class CatalogController extends Controller
         $level = is_string($request->query('niveau')) ? CourseLevel::tryFrom($request->query('niveau')) : null;
 
         $courses = Course::visibleTo($user)
-            ->with(['owner', 'category'])
-            ->withCount('lessons')
+            ->with(['owner', 'category' => self::unscoped()])
+            ->withCount(['lessons' => self::unscoped()])
             ->when($search !== '', function ($query) use ($search) {
                 $pattern = '%'.addcslashes($search, '%_\\').'%';
                 $query->whereAny(['title', 'description'], 'ilike', $pattern);
             })
-            ->when($category, fn ($query) => $query->whereRelation('category', 'slug', $category))
+            ->when($category, fn ($query) => $query->whereHas(
+                'category',
+                fn (Builder $categories) => self::unscoped()($categories)->where('slug', $category),
+            ))
             ->when($level, fn ($query) => $query->where('level', $level))
             ->orderByDesc('published_at')
             ->orderBy('id') // stable order when courses share a publication time
@@ -39,7 +56,8 @@ class CatalogController extends Controller
             ->withQueryString();
 
         // Only the categories that have visible courses (categories belong to an organisation).
-        $categories = Category::whereIn('id', Course::visibleTo($user)->select('category_id'))
+        $categories = Category::withoutGlobalScope(OrganizationScope::class)
+            ->whereIn('id', Course::visibleTo($user)->select('category_id'))
             ->orderBy('name')
             ->get();
 
@@ -59,7 +77,14 @@ class CatalogController extends Controller
     public function show(Request $request, string $course): View
     {
         $course = Course::visibleTo($request->user())
-            ->with(['owner', 'category', 'lessons.video', 'lessons.exercise', 'lessons.quiz'])
+            ->with([
+                'owner',
+                'category' => self::unscoped(),
+                'lessons' => self::unscoped(),
+                'lessons.video' => self::unscoped(),
+                'lessons.exercise' => self::unscoped(),
+                'lessons.quiz' => self::unscoped(),
+            ])
             ->findOrFail($course);
 
         return view('courses.show', [
@@ -74,7 +99,7 @@ class CatalogController extends Controller
      */
     public function start(Request $request, string $course): RedirectResponse
     {
-        $course = Course::visibleTo($request->user())->with('lessons')->findOrFail($course);
+        $course = Course::visibleTo($request->user())->with(['lessons' => self::unscoped()])->findOrFail($course);
         $lesson = (new CourseProgress($course, $request->user()))->currentLesson();
 
         if ($lesson && Route::has('lessons.show')) {

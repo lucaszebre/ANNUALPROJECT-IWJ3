@@ -6,6 +6,7 @@ use App\Enums\CourseLevel;
 use App\Enums\CourseStatus;
 use App\Enums\CoverTone;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Scopes\OrganizationScope;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -62,13 +63,15 @@ class Course extends Model
     }
 
     /**
-     * Published courses a user may see: those of their organisations, or every published
-     * course for a visitor. The rule for visitors is settled with #39 (multi-tenancy).
+     * Published courses a user may see in the catalogue: those of their organisations, or every
+     * published course for a visitor. The catalogue is the one public page that reads several
+     * organisations, so it removes the tenant scope explicitly (docs/data-model.md, 4.1).
      */
     #[Scope]
     protected function visibleTo(Builder $query, ?User $user): void
     {
-        $query->where('status', CourseStatus::Published);
+        $query->withoutGlobalScope(OrganizationScope::class)
+            ->where('status', CourseStatus::Published);
 
         if ($user && $user->memberships()->exists()) {
             $query->whereIn('organization_id', $user->memberships()->select('organization_id'));
