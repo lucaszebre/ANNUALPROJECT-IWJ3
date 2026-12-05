@@ -2,12 +2,14 @@
 
 namespace App\Jobs;
 
+use App\Enums\CompletionSource;
 use App\Enums\JobQueue;
 use App\Enums\SubmissionStatus;
 use App\Models\Submission;
 use App\Sandbox\SandboxRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -70,11 +72,27 @@ class RunSubmission implements ShouldQueue
             $passed += (int) $ok;
         }
 
-        $submission->update([
-            'status' => $tests->isNotEmpty() && $passed === $tests->count() ? SubmissionStatus::Passed : SubmissionStatus::Failed,
-            'tests_passed' => $passed,
-            'finished_at' => now(),
-        ]);
+        $allPassed = $tests->isNotEmpty() && $passed === $tests->count();
+
+        DB::transaction(function () use ($submission, $exercise, $passed, $allPassed): void {
+            $submission->update([
+                'status' => $allPassed ? SubmissionStatus::Passed : SubmissionStatus::Failed,
+                'tests_passed' => $passed,
+                'finished_at' => now(),
+            ]);
+
+            // Passing every test validates the lesson. A lesson already completed keeps its
+            // first completion (date and source).
+            if ($allPassed) {
+                DB::table('lesson_completions')->insertOrIgnore([
+                    'user_id' => $submission->user_id,
+                    'lesson_id' => $exercise->lesson_id,
+                    'source' => CompletionSource::Exercise->value,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
     }
 
     /**
