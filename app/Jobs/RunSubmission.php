@@ -27,6 +27,9 @@ class RunSubmission implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
+    /** Time all the tests may use: leaves room under $timeout for the database writes. */
+    private const BUDGET_MS = 75_000;
+
     public function __construct(public Submission $submission)
     {
         $this->onConnection(JobQueue::Sandbox->connection());
@@ -53,8 +56,25 @@ class RunSubmission implements ShouldQueue
         ]);
 
         $passed = 0;
+        $started = hrtime(true);
+        $worstCaseMs = $exercise->time_limit_ms + (int) config('sandbox.startup_grace_ms');
 
         foreach ($tests as $test) {
+            $elapsedMs = intdiv(hrtime(true) - $started, 1_000_000);
+
+            // Not enough time left for this test's worst case: count it as timed out instead
+            // of letting the worker get killed mid-run.
+            if ($elapsedMs + $worstCaseMs > self::BUDGET_MS) {
+                $submission->results()->create([
+                    'exercise_test_id' => $test->id,
+                    'passed' => false,
+                    'stderr' => 'Not run: the submission used up its total time.',
+                    'timed_out' => true,
+                ]);
+
+                continue;
+            }
+
             $run = $runner->run($exercise->language, $submission->code, $test->stdin, $exercise->time_limit_ms, $exercise->memory_limit_mb);
             $ok = $run->succeeded() && self::normalize($run->stdout) === self::normalize($test->expected_stdout);
 
@@ -82,7 +102,10 @@ class RunSubmission implements ShouldQueue
      */
     public function failed(?Throwable $exception): void
     {
-        $this->submission->update(['status' => SubmissionStatus::Error, 'finished_at' => now()]);
+        // A redelivered job must not turn a graded submission into an error.
+        Submission::whereKey($this->submission->getKey())
+            ->whereNotIn('status', [SubmissionStatus::Passed, SubmissionStatus::Failed])
+            ->update(['status' => SubmissionStatus::Error, 'finished_at' => now()]);
     }
 
     /**

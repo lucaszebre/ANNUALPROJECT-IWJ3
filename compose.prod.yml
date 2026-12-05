@@ -161,7 +161,7 @@ services:
 
   queue-sandbox:
     <<: *php-service
-    command: ["php", "artisan", "queue:work", "--queue=sandbox", "--timeout=90", "--tries=1", "--sleep=1", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "--queue=sandbox", "--timeout=85", "--tries=1", "--sleep=1", "--max-time=3600"]
     environment:
       <<: *php-env
       DOCKER_HOST: tcp://docker-proxy:2375
