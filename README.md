@@ -117,6 +117,7 @@ The user interface and main user journeys were designed using wireframes and moc
   - Visitor and student journeys: screens 01–14, 26–30, 33–38
   - Teacher journey: screens 15–21, 31, 39, 41 (lesson editor), 43–44 (mobile)
   - Admin journey: screens 22–24, 32, 40, 42–42b (course list and deletion), 45–46 (mobile)
+  - Shared states (loading, empty, errors, confirmations): screen 25
   - Clickable prototype: open the wireframes page and press ▶ Present
 - [View the mockups on Figma](https://www.figma.com/design/xLC0P3Rt3pnTn2OAXl2n8I/Projet-Annuel?node-id=19-2&t=ofacA7ZuV4obei40-1)
 - [View the design system on Figma](https://www.figma.com/design/xLC0P3Rt3pnTn2OAXl2n8I/Projet-Annuel?node-id=41-154&t=NRwgs3noAcNAJRJ8-1)
