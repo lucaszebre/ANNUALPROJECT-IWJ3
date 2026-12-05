@@ -9,7 +9,11 @@
         <div class="mb-6">
             <p class="text-2xs font-semibold uppercase tracking-wide text-primary">{{ $course->title }}</p>
             <h1 class="mt-2 text-title-lg">{{ $lesson->title }}</h1>
-            <p class="mt-2 text-sm text-muted">Leçon {{ $lesson->position }} sur {{ $lessons->count() }}</p>
+            @if ($lessonNumber !== null)
+                <p class="mt-2 text-sm text-muted">
+                    Leçon {{ $lessonNumber }} sur {{ $lessons->count() }}
+                </p>
+            @endif
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -18,13 +22,21 @@
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
                         <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
                             <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon"></video>
-                            <div class="absolute bottom-16 right-3">
+                            <div
+                                class="absolute bottom-16 right-3"
+                                x-show="!nativePlayback"
+                                x-cloak
+                            >
                                 <label for="video-quality" class="sr-only">Qualité vidéo</label>
                                 <select id="video-quality" x-ref="quality" x-on:change="changeQuality" class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white" aria-label="Qualité vidéo">
                                     <option value="-1">Automatique</option>
                                 </select>
                             </div>
                             <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
+                        </div>
+                    @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">
+                            Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.
                         </div>
                     @elseif ($lesson->video)
                         <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.</div>

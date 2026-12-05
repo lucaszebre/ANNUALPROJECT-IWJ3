@@ -32,6 +32,7 @@ class LessonPageController extends Controller
             'lesson' => $lesson,
             'course' => $course,
             'lessons' => $lessons,
+            'lessonNumber' => $index === false ? null : $index + 1,
             'completedIds' => $completedIds,
             'previousLesson' => $index > 0 ? $lessons[$index - 1] : null,
             'nextLesson' => $index !== false && $index < $lessons->count() - 1 ? $lessons[$index + 1] : null,
@@ -58,10 +59,13 @@ class LessonPageController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        DB::table('lesson_completions')->updateOrInsert(
-            ['user_id' => $user->id, 'lesson_id' => $lesson->id],
-            ['source' => 'manual', 'created_at' => now(), 'updated_at' => now()],
-        );
+        DB::table('lesson_completions')->insertOrIgnore([
+            'user_id' => $user->id,
+            'lesson_id' => $lesson->id,
+            'source' => 'manual',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         return redirect()->route('lessons.show', $lesson)->with('status', 'lesson-completed');
     }

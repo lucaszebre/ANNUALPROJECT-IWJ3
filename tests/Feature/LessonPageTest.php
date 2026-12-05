@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\CourseStatus;
+use App\Enums\VideoStatus;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Models\Video;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->organization = Organization::factory()->create();
@@ -32,6 +36,9 @@ it('shows lesson content and navigation to the adjacent lessons', function () {
         ->withSession(['current_organization_id' => $this->organization->id])
         ->get(route('lessons.show', $this->lesson))
         ->assertOk()
+        ->assertViewHas('lessonNumber', 2)
+        ->assertViewHas('previousLesson', $this->firstLesson)
+        ->assertViewHas('nextLesson', $this->lastLesson)
         ->assertSee('<h2>Lesson content</h2>', false)
         ->assertSee(route('lessons.show', $this->firstLesson))
         ->assertSee(route('lessons.show', $this->lastLesson));
@@ -60,6 +67,31 @@ it('records a student lesson completion and allows repeating the request', funct
     ]);
 
     expect($student->completedLessons()->whereKey($this->lesson->id)->count())->toBe(1);
+});
+
+it('preserves an exercise completion when manually completing a lesson', function () {
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $this->course->students()->attach($student);
+
+    DB::table('lesson_completions')->insert([
+        'user_id' => $student->id,
+        'lesson_id' => $this->lesson->id,
+        'source' => 'exercise',
+        'created_at' => now()->subDay(),
+        'updated_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->post(route('lessons.complete', $this->lesson))
+        ->assertRedirect(route('lessons.show', $this->lesson));
+
+    $this->assertDatabaseHas('lesson_completions', [
+        'user_id' => $student->id,
+        'lesson_id' => $this->lesson->id,
+        'source' => 'exercise',
+    ]);
 });
 
 it('does not complete a lesson from another organization', function () {
@@ -101,4 +133,87 @@ it('does not allow a student who is not enrolled to view or complete a lesson', 
         'user_id' => $student->id,
         'lesson_id' => $this->lesson->id,
     ]);
+});
+
+it('returns not found when viewing a lesson from another organization', function () {
+    $otherOrganization = Organization::factory()->create();
+    $otherOwner = User::factory()->create();
+
+    Membership::factory()
+        ->teacher()
+        ->for($otherOrganization)
+        ->for($otherOwner)
+        ->create();
+
+    $otherCourse = Course::factory()
+        ->published()
+        ->for($otherOrganization)
+        ->create(['owner_id' => $otherOwner->id]);
+
+    $otherLesson = Lesson::factory()->for($otherCourse)->create();
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $otherLesson))
+        ->assertNotFound();
+});
+
+it('does not allow an enrolled student to view a draft course lesson', function () {
+    $draftCourse = Course::factory()
+        ->for($this->organization)
+        ->create([
+            'owner_id' => $this->teacher->id,
+            'status' => CourseStatus::Draft,
+        ]);
+
+    $draftLesson = Lesson::factory()->for($draftCourse)->create();
+
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $draftCourse->students()->attach($student);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $draftLesson))
+        ->assertForbidden();
+});
+
+it('shows a preparation message for a video being processed', function () {
+    Video::factory()->for($this->lesson)->create([
+        'status' => VideoStatus::Processing,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('La vidéo est en cours de préparation.');
+});
+
+it('shows a failure message for a failed video', function () {
+    Video::factory()->for($this->lesson)->create([
+        'status' => VideoStatus::Failed,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.')
+        ->assertDontSee('La vidéo est en cours de préparation.');
+});
+
+it('does not render unsafe HTML from lesson markdown', function () {
+    $this->lesson->update([
+        'content' => '<script>alert("xss")</script>'."\n\n".
+            '<img src=x onerror=alert(1)>',
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertDontSee('<script>', false)
+        ->assertDontSee('<img', false)
+        ->assertDontSee('onerror=', false);
 });
