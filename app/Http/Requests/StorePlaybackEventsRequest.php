@@ -33,8 +33,9 @@ class StorePlaybackEventsRequest extends FormRequest
             'playback_session' => ['required', 'uuid'],
             'events' => ['required', 'array', 'min:1', 'max:'.config('videos.playback_events_per_request')],
             'events.*.event' => ['required', Rule::enum(PlaybackEventType::class)],
-            // A position past the end of the video (known once transcoded) is a forged event.
-            'events.*.position' => ['required', 'integer', 'min:0', 'max:'.($video->duration_seconds ?? 86_400)],
+            // Far past the end of the video (known once transcoded) is a forged event. A few seconds
+            // past it is not: the HLS stream can be slightly longer than the rounded duration.
+            'events.*.position' => ['required', 'integer', 'min:0', 'max:'.(($video->duration_seconds ?? 86_400) + 5)],
             // The browser's clock: an event kept in the queue a long time, or from the future, is refused.
             'events.*.at' => ['required', 'date', 'after:-1 day', 'before:+5 minutes'],
         ];

@@ -40,7 +40,7 @@ class PlaybackEventController extends Controller
             'user_id' => $request->user()->id,
             'playback_session' => $request->validated('playback_session'),
             'event' => $event['event'],
-            'position_seconds' => $event['position'],
+            'position_seconds' => $video->duration_seconds === null ? $event['position'] : min($event['position'], $video->duration_seconds),
             // Accepted up to 5 minutes ahead (clock drift), but never stored in the future.
             'occurred_at' => Carbon::parse($event['at'])->min($now),
             'created_at' => $now,

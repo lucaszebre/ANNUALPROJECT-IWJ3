@@ -97,10 +97,18 @@ it('refuses invalid events and stores none of the batch', function (array $event
 })->with([
     'unknown type' => [fn () => playbackEvent('rewind', 0), 'event'],
     'negative position' => [fn () => playbackEvent('seek', -1), 'position'],
-    'past the end' => [fn () => playbackEvent('seek', 601), 'position'],
+    'far past the end' => [fn () => playbackEvent('seek', 606), 'position'],
     'two days old' => [fn () => playbackEvent('play', 0, now()->subDays(2)->toIso8601String()), 'at'],
     'in an hour' => [fn () => playbackEvent('play', 0, now()->addHour()->toIso8601String()), 'at'],
 ]);
+
+it('keeps a position just past the end, stored as the end (HLS can be longer than the rounded duration)', function () {
+    $this->actingAs($this->student);
+
+    sendPlaybackEvents($this->video, [playbackEvent('ended', 601)])->assertNoContent();
+
+    expect(PlaybackEvent::query()->sole()->position_seconds)->toBe(600);
+});
 
 it('refuses an empty or too large batch, and a session that is not a uuid', function () {
     $this->actingAs($this->student);
