@@ -35,6 +35,9 @@ class Course extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /**
+     * @return HasMany<Lesson, $this>
+     */
     public function lessons(): HasMany
     {
         return $this->hasMany(Lesson::class)->orderBy('position');

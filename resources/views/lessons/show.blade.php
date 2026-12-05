@@ -1,0 +1,98 @@
+<x-layouts.app :title="$lesson->title" active="learning">
+    <div class="page-x py-8 sm:py-10">
+        <nav aria-label="Fil d’Ariane" class="mb-6 text-sm text-muted">
+            <span>Mes apprentissages</span>
+            <span class="mx-2" aria-hidden="true">/</span>
+            <span>{{ $course->title }}</span>
+        </nav>
+
+        <div class="mb-6">
+            <p class="text-2xs font-semibold uppercase tracking-wide text-primary">{{ $course->title }}</p>
+            <h1 class="mt-2 text-title-lg">{{ $lesson->title }}</h1>
+            @if ($lessonNumber !== null)
+                <p class="mt-2 text-sm text-muted">
+                    Leçon {{ $lessonNumber }} sur {{ $lessons->count() }}
+                </p>
+            @endif
+        </div>
+
+        <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div class="min-w-0 space-y-6">
+                <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
+                    @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
+                        <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
+                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon"></video>
+                            <div
+                                class="absolute bottom-16 right-3"
+                                x-show="!nativePlayback"
+                                x-cloak
+                            >
+                                <label for="video-quality" class="sr-only">Qualité vidéo</label>
+                                <select id="video-quality" x-ref="quality" x-on:change="changeQuality" class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white" aria-label="Qualité vidéo">
+                                    <option value="-1">Automatique</option>
+                                </select>
+                            </div>
+                            <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
+                        </div>
+                    @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">
+                            Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.
+                        </div>
+                    @elseif ($lesson->video)
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.</div>
+                    @else
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">Cette leçon ne contient pas de vidéo.</div>
+                    @endif
+                </section>
+
+                <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
+                    <h2 class="text-title-sm">Contenu de la leçon</h2>
+                    @if ($markdown)
+                        <article class="prose prose-slate mt-5 max-w-none prose-headings:font-display prose-a:text-primary prose-code:rounded prose-code:bg-canvas prose-code:px-1 prose-pre:overflow-x-auto">{!! $markdown !!}</article>
+                    @else
+                        <p class="mt-4 text-sm text-muted">Aucun contenu textuel n’a été ajouté à cette leçon.</p>
+                    @endif
+                </section>
+
+                <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    @if ($previousLesson)
+                        <a href="{{ route('lessons.show', $previousLesson) }}" class="text-sm font-semibold text-primary hover:underline">← {{ $previousLesson->title }}</a>
+                    @else
+                        <span class="text-sm text-muted">Première leçon</span>
+                    @endif
+                    @if ($nextLesson)
+                        <a href="{{ route('lessons.show', $nextLesson) }}" class="text-sm font-semibold text-primary hover:underline">{{ $nextLesson->title }} →</a>
+                    @else
+                        <span class="text-sm text-muted">Dernière leçon</span>
+                    @endif
+                </div>
+            </div>
+
+            <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
+                <h2 class="font-display text-lg font-bold">Dans ce cours</h2>
+                <p class="mt-1 text-xs text-muted">{{ count($completedIds) }} leçon(s) terminée(s) sur {{ $lessons->count() }}</p>
+                <ol class="mt-4 space-y-1">
+                    @foreach ($lessons as $item)
+                        <li>
+                            <a href="{{ route('lessons.show', $item) }}"
+                                @class(['flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors', 'bg-soft text-primary font-semibold' => $item->is($lesson), 'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson)])
+                                @if ($item->is($lesson)) aria-current="step" @endif>
+                                <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}</span>
+                                <span>{{ $item->title }}</span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ol>
+
+                @if (in_array($lesson->id, $completedIds, true))
+                    <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
+                @else
+                    <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
+                        @csrf
+                        <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
+                    </form>
+                @endif
+            </aside>
+        </div>
+    </div>
+</x-layouts.app>
