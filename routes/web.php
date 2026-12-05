@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
+use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,11 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+        // The player sends a batch every 30 s: 60 a minute leaves room for several tabs.
+        Route::post('/videos/{video}/playback-events', [PlaybackEventController::class, 'store'])
+            ->middleware('throttle:60,1')
+            ->name('videos.playback-events.store');
     });
 });
 

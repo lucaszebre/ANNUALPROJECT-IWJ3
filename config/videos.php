@@ -51,4 +51,15 @@ return [
     */
     'playback_url_ttl_minutes' => 360,
 
+    /*
+    | Playback events (play, pause, seek, heartbeat) feed the drop-off curve. They are the largest
+    | table: `model:prune` deletes them after this many days, once aggregated.
+    */
+    'playback_events_retention_days' => (int) env('PLAYBACK_EVENTS_RETENTION_DAYS', 180),
+
+    /*
+    | Most events the player may send in one request (one every ~10 s, sent every 30 s).
+    */
+    'playback_events_per_request' => 100,
+
 ];
