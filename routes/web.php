@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\LessonPrerequisiteController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
@@ -23,6 +24,9 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+        Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
+            ->name('lessons.prerequisites.update');
     });
 });
 

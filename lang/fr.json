@@ -1,4 +1,9 @@
 {
     "Enter your current password to change your email address.": "Saisissez votre mot de passe actuel pour changer d’adresse email.",
-    "The provided password does not match your current password.": "Le mot de passe actuel est incorrect."
+    "The provided password does not match your current password.": "Le mot de passe actuel est incorrect.",
+    "A lesson cannot require itself.": "Une leçon ne peut pas être son propre prérequis.",
+    "A prerequisite must be a lesson of the same course.": "Un prérequis doit être une leçon du même cours.",
+    "These prerequisites would create a cycle: :cycle.": "Ces prérequis créeraient un cycle : :cycle.",
+    "Complete these lessons first: :lessons.": "Terminez d’abord ces leçons : :lessons.",
+    "Prerequisites saved.": "Prérequis enregistrés."
 }
