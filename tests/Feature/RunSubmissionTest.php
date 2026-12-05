@@ -1,0 +1,189 @@
+<?php
+
+use App\Enums\CodeLanguage;
+use App\Enums\SubmissionStatus;
+use App\Jobs\RunSubmission;
+use App\Models\Exercise;
+use App\Models\ExerciseTest;
+use App\Models\Submission;
+use App\Sandbox\SandboxException;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Process;
+
+function isDockerRun(PendingProcess $process): bool
+{
+    return is_array($process->command) && ($process->command[1] ?? null) === 'run';
+}
+
+function isDockerKill(PendingProcess $process): bool
+{
+    return is_array($process->command) && ($process->command[1] ?? null) === 'kill';
+}
+
+/**
+ * An exercise whose test N sends "N" and expects "N" back.
+ */
+function sandboxSubmission(int $tests = 2, array $exercise = []): Submission
+{
+    $exercise = Exercise::factory()->create($exercise + [
+        'language' => CodeLanguage::Python,
+        'time_limit_ms' => 2000,
+        'memory_limit_mb' => 128,
+    ]);
+
+    foreach (range(1, $tests) as $i) {
+        ExerciseTest::factory()->for($exercise)->create(['position' => $i, 'stdin' => "{$i}\n", 'expected_stdout' => "{$i}\n"]);
+    }
+
+    return Submission::factory()->for($exercise)->create(['code' => 'print(input())']);
+}
+
+/**
+ * Each `docker run` answers with the next fake; `docker kill` always succeeds.
+ */
+function fakeDockerRuns(array $runs): void
+{
+    Process::fake(function (PendingProcess $process) use (&$runs) {
+        return isDockerRun($process) ? array_shift($runs) : Process::result();
+    });
+}
+
+it('runs every test in a locked-down container', function () {
+    fakeDockerRuns([Process::result("1\n"), Process::result("2\n")]);
+
+    RunSubmission::dispatchSync(sandboxSubmission());
+
+    Process::assertRanTimes(fn (PendingProcess $process) => isDockerRun($process), 2);
+    Process::assertRan(function (PendingProcess $process) {
+        if (! isDockerRun($process)) {
+            return false;
+        }
+
+        $command = implode(' ', $process->command);
+
+        return collect([
+            '--network none', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges',
+            '--user 65534:65534', '--memory 128m', '--memory-swap 128m', '--pids-limit 64', '--pull never', '--rm',
+            '--init', 'SANDBOX_TIMEOUT=2.000',
+        ])->every(fn (string $flag) => str_contains($command, $flag))
+            && str_contains($command, '/tmp:rw,noexec,nosuid,nodev');
+    });
+});
+
+it('passes when every output matches, ignoring trailing whitespace', function () {
+    fakeDockerRuns([Process::result("1\n"), Process::result("2  \r\n\n")]);
+    $submission = sandboxSubmission();
+
+    RunSubmission::dispatchSync($submission);
+
+    $submission->refresh();
+    expect($submission->status)->toBe(SubmissionStatus::Passed)
+        ->and($submission->tests_passed)->toBe(2)
+        ->and($submission->tests_total)->toBe(2)
+        ->and($submission->finished_at)->not->toBeNull()
+        ->and($submission->results()->where('passed', true)->count())->toBe(2);
+});
+
+it('fails when one output is wrong', function () {
+    fakeDockerRuns([Process::result("1\n"), Process::result("3\n")]);
+    $submission = sandboxSubmission();
+
+    RunSubmission::dispatchSync($submission);
+
+    $submission->refresh();
+    $failed = $submission->results()->where('passed', false)->sole();
+    expect($submission->status)->toBe(SubmissionStatus::Failed)
+        ->and($submission->tests_passed)->toBe(1)
+        ->and($failed->actual_stdout)->toBe("3\n");
+});
+
+it('fails a test whose program crashes', function () {
+    fakeDockerRuns([Process::result('', 'Traceback...', 1)]);
+    $submission = sandboxSubmission(tests: 1);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
+        ->and($submission->results()->sole()->stderr)->toBe("Traceback...\n");
+});
+
+it('kills the container when the time limit is exceeded', function () {
+    config(['sandbox.startup_grace_ms' => 0]);
+    fakeDockerRuns([Process::describe()->iterations(100)]);
+    $submission = sandboxSubmission(tests: 1, exercise: ['time_limit_ms' => 1]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertRan(fn (PendingProcess $process) => isDockerKill($process));
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
+        ->and($submission->results()->sole()->timed_out)->toBeTrue();
+});
+
+it('kills the container and cuts the output when it is too long', function () {
+    config(['sandbox.output_limit_bytes' => 10]);
+    fakeDockerRuns([Process::describe()->output(str_repeat('x', 100))->iterations(3)]);
+    $submission = sandboxSubmission(tests: 1);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertRan(fn (PendingProcess $process) => isDockerKill($process));
+    $result = $submission->results()->sole();
+    expect($result->passed)->toBeFalse()
+        ->and($result->actual_stdout)->toBe(str_repeat('x', 10));
+});
+
+it('marks the submission as an error when Docker fails', function () {
+    fakeDockerRuns([Process::result('', 'docker: Error response from daemon: No such image', 125)]);
+    $submission = sandboxSubmission(tests: 1);
+
+    expect(fn () => RunSubmission::dispatchSync($submission))->toThrow(SandboxException::class);
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Error);
+});
+
+it('leaves an already graded submission alone', function () {
+    Process::fake();
+    $submission = sandboxSubmission();
+    $submission->update(['status' => SubmissionStatus::Passed]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+});
+
+it('stores outputs PostgreSQL accepts', function () {
+    fakeDockerRuns([Process::result("a\0b\xff\n")]);
+    $submission = sandboxSubmission(tests: 1);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect(mb_check_encoding($submission->results()->sole()->actual_stdout, 'UTF-8'))->toBeTrue();
+});
+
+it('does not overwrite a graded submission when the job fails late', function () {
+    $submission = sandboxSubmission(tests: 1);
+    $submission->update(['status' => SubmissionStatus::Passed]);
+
+    (new RunSubmission($submission))->failed(new RuntimeException('redelivered'));
+
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Passed);
+});
+
+it('marks a program killed at its limit inside the container as timed out', function () {
+    fakeDockerRuns([Process::result('', '', 137)]);
+    $submission = sandboxSubmission(tests: 1, exercise: ['time_limit_ms' => 0]);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($submission->results()->sole()->timed_out)->toBeTrue();
+});
+
+it('does not start tests that cannot fit in the job time', function () {
+    Process::fake();
+    $submission = sandboxSubmission(tests: 2, exercise: ['time_limit_ms' => 80_000]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
+        ->and($submission->results()->where('timed_out', true)->count())->toBe(2);
+});

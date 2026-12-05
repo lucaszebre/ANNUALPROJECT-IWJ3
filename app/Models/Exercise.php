@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property CodeLanguage $language
+ */
 #[Fillable([
     'organization_id', 'lesson_id', 'language', 'statement', 'starter_code', 'solution_code',
     'time_limit_ms', 'memory_limit_mb',
@@ -28,6 +31,7 @@ class Exercise extends Model
         return $this->belongsTo(Lesson::class);
     }
 
+    /** @return HasMany<ExerciseTest, $this> */
     public function tests(): HasMany
     {
         return $this->hasMany(ExerciseTest::class)->orderBy('position');

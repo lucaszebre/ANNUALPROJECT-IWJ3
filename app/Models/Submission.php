@@ -12,12 +12,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property SubmissionStatus $status
+ */
 #[Fillable(['organization_id', 'exercise_id', 'user_id', 'code', 'status', 'tests_passed', 'tests_total', 'finished_at'])]
 class Submission extends Model
 {
     /** @use HasFactory<SubmissionFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
+    /** @return BelongsTo<Exercise, $this> */
     public function exercise(): BelongsTo
     {
         return $this->belongsTo(Exercise::class);
