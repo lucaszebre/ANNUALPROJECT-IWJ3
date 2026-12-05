@@ -139,7 +139,7 @@ describe('unlocking', function () {
             return 'ok';
         });
         $this->graph->sync($this->b, [$this->a->id]);
-        $this->actingAs($this->student);
+        $this->actingAs($this->student)->withSession(['current_organization_id' => $this->organization->id]);
 
         $this->get("/_test/lessons/{$this->b->id}")->assertForbidden();
 
