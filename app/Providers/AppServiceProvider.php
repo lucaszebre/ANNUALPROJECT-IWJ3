@@ -3,7 +3,13 @@
 namespace App\Providers;
 
 use App\Enums\MemberRole;
+use App\Models\Comment;
+use App\Models\Course;
+use App\Models\Lesson;
 use App\Models\User;
+use App\Policies\CommentPolicy;
+use App\Policies\CoursePolicy;
+use App\Policies\LessonPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,14 +28,30 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Role checks used by the navigation (@can). A user has a role
-        // through any of their organisation memberships.
-        Gate::define('teach', fn (User $user) => $user->memberships()
-            ->whereIn('role', [MemberRole::Teacher, MemberRole::Admin])
-            ->exists());
+        Gate::policy(Course::class, CoursePolicy::class);
+        Gate::policy(Lesson::class, LessonPolicy::class);
+        Gate::policy(Comment::class, CommentPolicy::class);
 
-        Gate::define('administer', fn (User $user) => $user->memberships()
-            ->where('role', MemberRole::Admin)
-            ->exists());
+        // Role checks used by the navigation (@can), scoped to the selected organisation.
+        Gate::define('teach', function (User $user): bool {
+            $organizationId = request()->hasSession()
+                ? request()->session()->get('current_organization_id')
+                : null;
+
+            if (! is_string($organizationId)) {
+                return false;
+            }
+
+            return in_array($user->roleIn($organizationId), [MemberRole::Teacher, MemberRole::Admin], true);
+        });
+
+        Gate::define('administer', function (User $user): bool {
+            $organizationId = request()->hasSession()
+                ? request()->session()->get('current_organization_id')
+                : null;
+
+            return is_string($organizationId)
+                && $user->roleIn($organizationId) === MemberRole::Admin;
+        });
     }
 }

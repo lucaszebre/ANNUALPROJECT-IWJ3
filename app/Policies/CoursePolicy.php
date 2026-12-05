@@ -8,12 +8,82 @@ use App\Models\User;
 
 class CoursePolicy
 {
-    /**
-     * Teachers only edit their own courses; an admin edits every course of their organisation.
-     */
+    public function viewAny(User $user): bool
+    {
+        $organizationId = $this->currentOrganizationId();
+
+        return $organizationId !== null && $user->roleIn($organizationId) !== null;
+    }
+
+    public function view(User $user, Course $course): bool
+    {
+        return $this->canAccessCourse($user, $course);
+    }
+
+    public function create(User $user): bool
+    {
+        $organizationId = $this->currentOrganizationId();
+
+        return $organizationId !== null
+            && in_array($user->roleIn($organizationId), [MemberRole::Teacher, MemberRole::Admin], true);
+    }
+
     public function update(User $user, Course $course): bool
     {
-        return $course->owner_id === $user->id
-            || $user->roleIn($course->organization_id) === MemberRole::Admin;
+        return $this->canManageCourse($user, $course);
+    }
+
+    public function delete(User $user, Course $course): bool
+    {
+        return $this->canManageCourse($user, $course);
+    }
+
+    public function restore(User $user, Course $course): bool
+    {
+        return $this->canManageCourse($user, $course);
+    }
+
+    public function forceDelete(User $user, Course $course): bool
+    {
+        return $this->canManageCourse($user, $course);
+    }
+
+    public function canManageCourse(User $user, Course $course): bool
+    {
+        $role = $this->roleInCurrentOrganization($user, $course);
+
+        if ($role === null) {
+            return false;
+        }
+
+        return $role === MemberRole::Admin
+            || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey());
+    }
+
+    public function canAccessCourse(User $user, Course $course): bool
+    {
+        return $this->roleInCurrentOrganization($user, $course) !== null;
+    }
+
+    public function roleInCurrentOrganization(User $user, Course $course): ?MemberRole
+    {
+        $organizationId = $this->currentOrganizationId();
+
+        if ($organizationId === null || $course->organization_id !== $organizationId) {
+            return null;
+        }
+
+        return $user->roleIn($organizationId);
+    }
+
+    private function currentOrganizationId(): ?string
+    {
+        if (! request()->hasSession()) {
+            return null;
+        }
+
+        $organizationId = request()->session()->get('current_organization_id');
+
+        return is_string($organizationId) ? $organizationId : null;
     }
 }
