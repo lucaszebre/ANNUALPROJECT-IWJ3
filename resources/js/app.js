@@ -7,32 +7,53 @@ document.addEventListener('alpine:init', () => {
             const source = this.$el.dataset.playlist;
             const video = this.$refs.video;
 
-            // Safari and iOS provide native HLS playback.
-            if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = source;
-                video.addEventListener('error', () => { this.error = true; }, { once: true });
+            if (!source || !video) {
+                console.error('[HLS] Source ou élément vidéo introuvable');
+                this.error = true;
                 return;
             }
 
             try {
-                const { default: Hls } = await import('https://cdn.jsdelivr.net/npm/hls.js@1.6.13/+esm');
-                if (!Hls.isSupported()) {
-                    this.error = true;
+                const { default: Hls } = await import(
+                    'https://cdn.jsdelivr.net/npm/hls.js@1.6.13/+esm'
+                );
+
+                if (Hls.isSupported()) {
+                    this.hls = new Hls({ enableWorker: true });
+
+                    this.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                        console.log('[HLS] Manifeste chargé');
+                        this.populateQualities();
+                    });
+
+                    this.hls.on(Hls.Events.ERROR, (_event, data) => {
+                        console.error('[HLS] Erreur', data);
+
+                        if (data.fatal) {
+                            this.error = true;
+                            this.hls?.destroy();
+                            this.hls = null;
+                        }
+                    });
+
+                    this.hls.attachMedia(video);
+                    this.hls.loadSource(source);
                     return;
                 }
 
-                this.hls = new Hls({ enableWorker: true });
-                this.hls.loadSource(source);
-                this.hls.attachMedia(video);
-                this.hls.on(Hls.Events.MANIFEST_PARSED, () => this.populateQualities());
-                this.hls.on(Hls.Events.ERROR, (_event, data) => {
-                    if (data.fatal) {
+                if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    video.addEventListener('error', () => {
+                        console.error('[HLS] Erreur native', video.error);
                         this.error = true;
-                        this.hls.destroy();
-                        this.hls = null;
-                    }
-                });
-            } catch {
+                    }, { once: true });
+
+                    video.src = source;
+                    return;
+                }
+
+                throw new Error('Aucun lecteur HLS compatible');
+            } catch (error) {
+                console.error('[HLS] Initialisation impossible', error);
                 this.error = true;
             }
         },
