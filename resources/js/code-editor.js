@@ -27,7 +27,13 @@ export default ({ language }) => ({
                 basicSetup,
                 languageSupport,
                 EditorView.contentAttributes.of({ 'aria-label': 'Votre code' }),
-                EditorView.theme({ '&': { minHeight: '16rem' }, '.cm-scroller': { fontFamily: 'var(--font-mono)' } }),
+                // Light editor: CodeMirror's default highlighting is made for a light background.
+                EditorView.theme({
+                    '&': { minHeight: '16rem', backgroundColor: 'white' },
+                    '&.cm-focused': { outline: 'none' },
+                    '.cm-scroller': { fontFamily: 'var(--font-mono)' },
+                    '.cm-gutters': { backgroundColor: 'var(--color-canvas)', borderRight: '1px solid var(--color-line)' },
+                }),
                 EditorView.updateListener.of((update) => {
                     if (update.docChanged) {
                         this.$wire.code = update.state.doc.toString();

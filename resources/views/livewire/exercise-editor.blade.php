@@ -25,8 +25,12 @@
 <section
     class="rounded-panel border border-line bg-white p-5 sm:p-8"
     aria-labelledby="exercise-title"
-    @if ($pending) wire:poll.1s @endif
 >
+    @if ($pending)
+        {{-- Inserted only while the run is pending: the poll starts and stops with it. --}}
+        <div wire:poll.1s class="hidden"></div>
+    @endif
+
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="exercise-title" class="text-lg">Exercice</h2>
         <span class="rounded-full bg-canvas px-3 py-1 font-mono text-xs text-muted">{{ $exercise->language->value }}</span>
@@ -53,7 +57,7 @@
             wire:ignore
             x-data="codeEditor({ language: @js($exercise->language->value) })"
             x-on:exercise-code-restored.window="setCode($event.detail.code)"
-            class="overflow-hidden rounded-tile border border-line bg-code"
+            class="overflow-hidden rounded-tile border border-line bg-white focus-within:border-primary"
         >
             <div x-ref="editor" class="text-sm"></div>
             {{-- Without JavaScript (or before CodeMirror loads), a plain textarea. --}}
@@ -64,7 +68,7 @@
                 wire:model="code"
                 rows="12"
                 spellcheck="false"
-                class="block w-full resize-y bg-code p-4 font-mono text-sm text-white outline-none"
+                class="block w-full resize-y bg-white p-4 font-mono text-sm text-ink outline-none"
             ></textarea>
         </div>
 

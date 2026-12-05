@@ -74,7 +74,14 @@ class ExerciseEditor extends Component
             // time" rule cannot both be passed by two requests at once.
             Organization::query()->whereKey($organization->id)->lockForUpdate()->first();
 
-            if ($this->current?->isPending()) {
+            // Any pending run of this student on this exercise, also from another tab.
+            $pending = Submission::query()
+                ->where('exercise_id', $this->exercise->id)
+                ->where('user_id', Auth::id())
+                ->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
+                ->exists();
+
+            if ($pending) {
                 throw ValidationException::withMessages(['code' => __('Wait for the previous run to finish.')]);
             }
 

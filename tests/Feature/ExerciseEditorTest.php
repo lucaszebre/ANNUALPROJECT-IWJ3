@@ -142,6 +142,17 @@ describe('submitting', function () {
         expect(Submission::query()->count())->toBe(1);
     });
 
+    it('refuses a new run from a second tab while the first one is not graded', function () {
+        $firstTab = editor();
+        $secondTab = editor();
+
+        $firstTab->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+        $secondTab->set('code', 'print(4)')->call('submit')
+            ->assertHasErrors(['code' => 'Attendez la fin de l’exécution précédente.']);
+
+        expect(Submission::query()->count())->toBe(1);
+    });
+
     it('refuses empty code and code over the sandbox limit (in bytes)', function () {
         editor()->set('code', '')->call('submit')->assertHasErrors(['code' => 'required']);
 
