@@ -1,0 +1,245 @@
+<?php
+
+use App\Enums\CompletionSource;
+use App\Enums\SubmissionStatus;
+use App\Jobs\RunSubmission;
+use App\Livewire\ExerciseEditor;
+use App\Models\Course;
+use App\Models\Exercise;
+use App\Models\ExerciseTest;
+use App\Models\Lesson;
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\Submission;
+use App\Models\User;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+beforeEach(function () {
+    $this->organization = Organization::factory()->create(['code_runs_quota_monthly' => 1000]);
+    $teacher = User::factory()->create();
+    Membership::factory()->teacher()->for($this->organization)->for($teacher)->create();
+
+    $course = Course::factory()->published()->for($this->organization)->create(['owner_id' => $teacher->id]);
+    $this->lesson = Lesson::factory()->for($course)->create();
+    $this->exercise = Exercise::factory()->for($this->lesson)->create([
+        'statement' => 'Print the sum of two integers.',
+        'starter_code' => "a, b = map(int, input().split())\n",
+    ]);
+    $this->visible = ExerciseTest::factory()->for($this->exercise)->create([
+        'position' => 1, 'name' => 'Small numbers', 'stdin' => "1 2\n", 'expected_stdout' => "3\n",
+    ]);
+    $this->hidden = ExerciseTest::factory()->hidden()->for($this->exercise)->create([
+        'position' => 2, 'name' => 'Secret overflow case', 'stdin' => "424242 1\n", 'expected_stdout' => "424243\n",
+    ]);
+
+    $this->student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($this->student)->create();
+    $course->students()->attach($this->student);
+    $this->actingAs($this->student);
+});
+
+function editor(): Testable
+{
+    return Livewire::test(ExerciseEditor::class, ['exercise' => test()->exercise]);
+}
+
+/**
+ * A graded submission of the student: the visible test passed or not, the hidden one failed.
+ */
+function gradedSubmission(bool $visiblePassed = false): Submission
+{
+    $submission = Submission::factory()->for(test()->exercise)->for(test()->student)->create([
+        'code' => 'print(sum(map(int, input().split())) % 1000)',
+        'status' => SubmissionStatus::Failed,
+        'tests_passed' => (int) $visiblePassed,
+        'tests_total' => 2,
+        'finished_at' => now(),
+    ]);
+    $submission->results()->create([
+        'exercise_test_id' => test()->visible->id, 'passed' => $visiblePassed,
+        'actual_stdout' => $visiblePassed ? "3\n" : "4\n", 'stderr' => '', 'duration_ms' => 40, 'timed_out' => false,
+    ]);
+    $submission->results()->create([
+        'exercise_test_id' => test()->hidden->id, 'passed' => false,
+        'actual_stdout' => "243\n", 'stderr' => 'Traceback: secret stderr', 'duration_ms' => 40, 'timed_out' => false,
+    ]);
+
+    return $submission;
+}
+
+/**
+ * Each `docker run` prints the next output; other docker commands succeed.
+ */
+function fakeSandboxOutputs(array $outputs): void
+{
+    Process::fake(function (PendingProcess $process) use (&$outputs) {
+        return ($process->command[1] ?? null) === 'run' ? Process::result(array_shift($outputs)) : Process::result();
+    });
+}
+
+describe('the editor', function () {
+    it('shows the statement, the starter code and the visible examples, never the hidden test', function () {
+        editor()
+            ->assertSee('Print the sum of two integers.')
+            ->assertSet('code', "a, b = map(int, input().split())\n")
+            ->assertSee('Small numbers')
+            ->assertDontSee('Secret overflow case')
+            ->assertDontSee('424242')
+            ->assertDontSee('424243');
+    });
+
+    it('starts from the code of the last submission', function () {
+        gradedSubmission();
+
+        editor()->assertSet('code', 'print(sum(map(int, input().split())) % 1000)');
+    });
+
+    it('refuses a student who is not enrolled', function () {
+        $this->actingAs(User::factory()->create());
+
+        editor()->assertForbidden();
+    });
+});
+
+describe('submitting', function () {
+    beforeEach(fn () => Queue::fake());
+
+    it('queues a submission for the sandbox and polls until it is graded', function () {
+        $component = editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+
+        $submission = Submission::query()->sole();
+
+        expect($submission)
+            ->user_id->toBe($this->student->id)
+            ->organization_id->toBe($this->organization->id)
+            ->code->toBe('print(3)')
+            ->status->toBe(SubmissionStatus::Queued);
+
+        Queue::assertPushed(RunSubmission::class, fn (RunSubmission $job) => $job->submission->is($submission));
+        $component->assertSet('submissionId', $submission->id)
+            ->assertSee('En attente d’un exécuteur')
+            ->assertSeeHtml('wire:poll.1s');
+    });
+
+    it('stops polling and shows the results once graded', function () {
+        $component = editor()->set('code', 'print(3)')->call('submit');
+        Submission::query()->sole()->update(['status' => SubmissionStatus::Passed, 'tests_passed' => 2, 'tests_total' => 2]);
+
+        $component->call('$refresh')
+            ->assertSee('2 / 2 tests réussis')
+            ->assertDontSeeHtml('wire:poll');
+    });
+
+    it('refuses a new run while the previous one is not graded', function () {
+        editor()->set('code', 'print(3)')->call('submit')->call('submit')
+            ->assertHasErrors(['code' => 'Attendez la fin de l’exécution précédente.']);
+
+        expect(Submission::query()->count())->toBe(1);
+    });
+
+    it('refuses empty code and code over the sandbox limit (in bytes)', function () {
+        editor()->set('code', '')->call('submit')->assertHasErrors(['code' => 'required']);
+
+        // 30 000 two-byte characters: under 64 K characters, over 64 KB.
+        editor()->set('code', str_repeat('é', 33_000))->call('submit')
+            ->assertHasErrors(['code' => 'Votre code est trop long (64 Ko au maximum).']);
+
+        Queue::assertNothingPushed();
+    });
+
+    it('counts every run of the organisation this month against its quota', function () {
+        $this->organization->update(['code_runs_quota_monthly' => 2]);
+        // One run this month by someone else of the organisation, one last month (not counted).
+        Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed]);
+        Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed, 'created_at' => now()->subMonth()]);
+        // Another organisation's runs are not counted either.
+        Submission::factory()->create(['status' => SubmissionStatus::Passed]);
+
+        editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+        Submission::query()->where('user_id', $this->student->id)->update(['status' => SubmissionStatus::Failed]);
+
+        editor()->set('code', 'print(3)')->call('submit')
+            ->assertHasErrors(['code' => 'Votre organisation a utilisé toutes ses exécutions de code pour ce mois-ci.']);
+        Queue::assertPushed(RunSubmission::class, 1);
+    });
+});
+
+describe('the results', function () {
+    it('shows what a visible test expected and printed, and only the outcome of a hidden one', function () {
+        gradedSubmission();
+
+        editor()
+            ->assertSee('0 / 2 tests réussis')
+            ->assertSee('Small numbers')
+            ->assertSee('Votre sortie')
+            ->assertSee('Test caché 2')
+            ->assertDontSee('Secret overflow case')
+            ->assertDontSee('424243')
+            ->assertDontSee('243')
+            ->assertDontSee('secret stderr');
+    });
+
+    it('lists the history and puts back the code of an earlier submission', function () {
+        $first = gradedSubmission();
+        $first->forceFill(['created_at' => now()->subHour()])->save();
+        Submission::factory()->for($this->exercise)->for($this->student)->create([
+            'code' => 'print(3)', 'status' => SubmissionStatus::Passed, 'tests_passed' => 2, 'tests_total' => 2,
+        ]);
+
+        editor()
+            ->assertSee('Historique des soumissions')
+            ->assertSet('code', 'print(3)')
+            ->call('restore', $first->id)
+            ->assertSet('code', $first->code)
+            ->assertDispatched('exercise-code-restored', code: $first->code);
+    });
+
+    it('never restores or shows another student\'s submission', function () {
+        $other = Submission::factory()->for($this->exercise)->create(['code' => 'print("theirs")']);
+
+        editor()->assertSet('code', "a, b = map(int, input().split())\n")
+            ->call('restore', $other->id)
+            ->assertNotFound();
+    });
+});
+
+describe('grading', function () {
+    it('validates the lesson when every test passes', function () {
+        fakeSandboxOutputs(["3\n", "424243\n"]);
+        $submission = Submission::factory()->for($this->exercise)->for($this->student)->create();
+
+        RunSubmission::dispatchSync($submission);
+
+        expect($submission->fresh()->status)->toBe(SubmissionStatus::Passed)
+            ->and($this->student->completedLessons()->sole())
+            ->id->toBe($this->lesson->id)
+            ->pivot->source->toBe(CompletionSource::Exercise->value);
+    });
+
+    it('does not validate the lesson when a test fails', function () {
+        fakeSandboxOutputs(["3\n", "0\n"]);
+
+        RunSubmission::dispatchSync(Submission::factory()->for($this->exercise)->for($this->student)->create());
+
+        expect($this->student->completedLessons()->count())->toBe(0);
+    });
+
+    it('keeps the first completion of a lesson already validated', function () {
+        $this->freezeTime();
+        $this->student->completedLessons()->attach($this->lesson, [
+            'source' => CompletionSource::Manual, 'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+        ]);
+        fakeSandboxOutputs(["3\n", "424243\n"]);
+
+        RunSubmission::dispatchSync(Submission::factory()->for($this->exercise)->for($this->student)->create());
+
+        $completion = DB::table('lesson_completions')->sole();
+        expect($completion->source)->toBe('manual')
+            ->and($completion->created_at)->toBe(now()->subDay()->startOfSecond()->toDateTimeString());
+    });
+});
