@@ -1,4 +1,4 @@
-{{-- 
+{{--
     Site header (Figma "Navigation / Header desktop"), 64 px high, stuck to the top of the page.
     Visitor: links, search, "Connexion" and "Créer un compte".
     Signed-in student: links with "Mes apprentissages", search, organisation, account menu.
