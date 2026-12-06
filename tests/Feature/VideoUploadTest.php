@@ -84,7 +84,7 @@ it('refuses an upload URL for a lesson from another organization', function () {
     $foreignLesson = Lesson::factory()->for($foreignCourse)->create();
 
     $this->actingAs($this->teacher);
-    requestUploadUrl($foreignLesson)->assertForbidden();
+    requestUploadUrl($foreignLesson)->assertNotFound();
 });
 
 it('refuses guests', function () {
