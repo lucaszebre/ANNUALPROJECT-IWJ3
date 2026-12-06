@@ -52,7 +52,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => 'transcoding',
-            'retry_after' => (int) env('DB_QUEUE_LONG_RETRY_AFTER', 7200),
+            'retry_after' => (int) env('DB_QUEUE_LONG_RETRY_AFTER', 7500),
             'after_commit' => true,
         ],
 
