@@ -18,7 +18,7 @@ function authorizeInOrganization(User $user, Organization $organization): void
 
     $session = app('session')->driver();
     $session->put('current_organization_id', $organization->getKey());
-    app('request')->setLaravelSession($session);
+    app('request')->setLaravelSession($session);\n    app(CurrentOrganization::class)->set($organization->getKey());
 }
 
 it('prevents a teacher from editing another teacher course', function () {
@@ -190,4 +190,32 @@ it('checks a users organization role with one membership query per course author
 
     expect(Gate::forUser($teacher)->allows('update', $course))->toBeTrue()
         ->and($membershipQueries)->toBe(1);
+});
+
+it('hides hidden comments from their authors and prevents moderation from editing comment bodies', function () {
+    $organization = Organization::factory()->create();
+    $teacher = User::factory()->create();
+    $student = User::factory()->create();
+    Membership::factory()->teacher()->for($organization)->for($teacher)->create();
+    Membership::factory()->for($organization)->for($student)->create(['role' => MemberRole::Student]);
+    $course = Course::factory()->published()->for($organization)->for($teacher, 'owner')->create();
+    $lesson = Lesson::factory()->for($course)->create();
+    $course->students()->attach($student);
+    $comment = Comment::factory()->for($lesson)->for($student, 'user')->create();
+
+    authorizeInOrganization($student, $organization);
+
+    expect(Gate::forUser($student)->allows('view', $comment))->toBeTrue()
+        ->and(Gate::forUser($student)->allows('update', $comment))->toBeTrue();
+
+    $comment->update(['status' => CommentStatus::Hidden]);
+
+    expect(Gate::forUser($student)->allows('view', $comment))->toBeFalse()
+        ->and(Gate::forUser($student)->allows('update', $comment))->toBeFalse();
+
+    $comment->update(['status' => CommentStatus::Visible]);
+    authorizeInOrganization($teacher, $organization);
+
+    expect(Gate::forUser($teacher)->allows('moderate', $comment))->toBeTrue()
+        ->and(Gate::forUser($teacher)->allows('update', $comment))->toBeFalse();
 });
