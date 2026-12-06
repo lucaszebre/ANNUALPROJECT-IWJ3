@@ -12,7 +12,7 @@ class CommentPolicy
 {
     public function view(User $user, Comment $comment): bool
     {
-        if (CommentStatus::tryFrom((string) $comment->getRawOriginal('status')) !== CommentStatus::Visible) {
+        if ($comment->status !== CommentStatus::Visible) {
             return false;
         }
 
@@ -29,7 +29,7 @@ class CommentPolicy
 
     public function update(User $user, Comment $comment): bool
     {
-        return CommentStatus::tryFrom((string) $comment->getRawOriginal('status')) === CommentStatus::Visible
+        return $comment->status === CommentStatus::Visible
             && $comment->user_id === $user->getKey()
             && $this->view($user, $comment);
     }
@@ -41,7 +41,7 @@ class CommentPolicy
 
     public function moderate(User $user, Comment $comment): bool
     {
-        if (CommentStatus::tryFrom((string) $comment->getRawOriginal('status')) !== CommentStatus::Visible) {
+        if ($comment->status !== CommentStatus::Visible) {
             return false;
         }
 
