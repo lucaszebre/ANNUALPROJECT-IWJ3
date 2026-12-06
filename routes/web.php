@@ -1,12 +1,12 @@
 <?php
 
-use App\Http\Controllers\CatalogController;
-use App\Http\Controllers\LessonPageController;
-use App\Http\Controllers\LessonVideoUploadController;
-use App\Http\Controllers\OrganizationSelectionController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\VideoPlaylistController;
-use Illuminate\Support\Facades\Route;
+use App\\Http\\Controllers\\CatalogController;
+use App\\Http\\Controllers\\LessonPageController;
+use App\\Http\\Controllers\\LessonVideoUploadController;
+use App\\Http\\Controllers\\OrganizationSelectionController;
+use App\\Http\\Controllers\\ProfileController;
+use App\\Http\\Controllers\\VideoPlaylistController;
+use Illuminate\\Support\\Facades\\Route;
 
 Route::view('/', 'welcome')->name('home');
 
@@ -28,20 +28,19 @@ Route::middleware('auth')->group(function (): void {
 
         Route::get('/lessons/{lesson}', [LessonPageController::class, 'show'])
             ->name('lessons.show');
-        Route::post('/lessons/{lesson}/complete', [LessonPageController::class, 'complete'])->name('lessons.complete');
+        Route::post('/lessons/{lesson}/complete', [LessonPageController::class, 'complete'])
+            ->name('lessons.complete');
+
+        Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
+            ->name('lessons.video.upload-url');
+        Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
+            ->name('lessons.video.store');
+
+        Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
+            ->name('videos.hls.master');
+        Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
+            ->name('videos.hls.rendition');
     });
-});
-
-Route::middleware('auth')->group(function (): void {
-    Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
-        ->name('lessons.video.upload-url');
-    Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
-        ->name('lessons.video.store');
-
-    Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
-        ->name('videos.hls.master');
-    Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
-        ->name('videos.hls.rendition');
 });
 
 Route::get('/catalogue', [CatalogController::class, 'index'])->name('catalog');
