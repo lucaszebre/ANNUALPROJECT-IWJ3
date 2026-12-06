@@ -13,41 +13,46 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
+            // Prefer the browser's native HLS implementation (notably Safari/iOS).
+            // It must not depend on loading the JavaScript player first.
+            if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                this.useNative(video, source);
+                return;
+            }
+
             try {
                 const { default: Hls } = await import('hls.js');
 
-                if (Hls.isSupported()) {
-                    this.hls = new Hls({
-                        enableWorker: true,
-                    });
-
-                    this.hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                        this.populateQualities();
-                    });
-
-                    this.hls.on(Hls.Events.ERROR, (_event, data) => {
-                        console.error('[HLS] Erreur', data);
-
-                        if (data.fatal) {
-                            this.hls?.destroy();
-                            this.hls = null;
-                            this.error = true;
-                        }
-                    });
-
-                    this.hls.attachMedia(video);
-                    this.hls.loadSource(source);
-
+                if (!Hls.isSupported()) {
+                    this.useNative(video, source);
                     return;
                 }
 
-                this.useNative(video, source);
+                this.hls = new Hls({ enableWorker: true });
+
+                this.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    this.populateQualities();
+                });
+
+                this.hls.on(Hls.Events.ERROR, (_event, data) => {
+                    console.error('[HLS] Erreur', data);
+
+                    if (data.fatal) {
+                        this.hls?.destroy();
+                        this.hls = null;
+                        this.error = true;
+                    }
+                });
+
+                this.hls.attachMedia(video);
+                this.hls.loadSource(source);
             } catch (error) {
                 console.error('[HLS] Initialisation impossible', error);
 
                 this.hls?.destroy();
                 this.hls = null;
 
+                // Keep native playback as a fallback if the bundled module fails.
                 this.useNative(video, source);
             }
         },
