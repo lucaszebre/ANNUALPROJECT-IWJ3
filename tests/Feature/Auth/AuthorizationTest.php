@@ -15,12 +15,7 @@ use Illuminate\Support\Facades\Gate;
 
 function authorizeInOrganization(User $user, Organization $organization): void
 {
-    $test = test();
-    $test->actingAs($user);
-
-    $session = app('session')->driver();
-    $session->put('current_organization_id', $organization->getKey());
-    app('request')->setLaravelSession($session);
+    test()->actingAs($user);
     app(CurrentOrganization::class)->set($organization->getKey());
 }
 
@@ -113,6 +108,7 @@ it('does not allow students to comment on drafts or courses they are not enrolle
 
     $draftCourse = Course::factory()->for($organization)->create();
     $draftLesson = Lesson::factory()->for($draftCourse)->create();
+    $draftCourse->students()->attach($student);
 
     $publishedCourse = Course::factory()->published()->for($organization)->create();
     $publishedLesson = Lesson::factory()->for($publishedCourse)->create();
@@ -123,6 +119,23 @@ it('does not allow students to comment on drafts or courses they are not enrolle
     expect(Gate::forUser($student)->allows('view', $draftCourse))->toBeFalse()
         ->and(Gate::forUser($student)->allows('create', [Comment::class, $draftLesson]))->toBeFalse()
         ->and(Gate::forUser($student)->allows('create', [Comment::class, $publishedLesson]))->toBeTrue();
+});
+
+it('allows an enrolled teacher to view a colleague published course and its lessons', function () {
+    $organization = Organization::factory()->create();
+    $teacher = User::factory()->create();
+    $colleague = User::factory()->create();
+    Membership::factory()->teacher()->for($organization)->for($teacher)->create();
+    Membership::factory()->teacher()->for($organization)->for($colleague)->create();
+
+    $course = Course::factory()->published()->for($organization)->for($colleague, 'owner')->create();
+    $lesson = Lesson::factory()->for($course)->create();
+    $course->students()->attach($teacher);
+
+    authorizeInOrganization($teacher, $organization);
+
+    expect(Gate::forUser($teacher)->allows('view', $course))->toBeTrue()
+        ->and(Gate::forUser($teacher)->allows('view', $lesson))->toBeTrue();
 });
 
 it('prevents lesson updates and deletion outside the selected organization', function () {
@@ -213,6 +226,12 @@ it('hides hidden comments from their authors and prevents moderation from editin
     expect(Gate::forUser($student)->allows('view', $comment))->toBeTrue()
         ->and(Gate::forUser($student)->allows('update', $comment))->toBeTrue();
 
+    $comment->status = CommentStatus::Hidden;
+
+    expect(Gate::forUser($student)->allows('view', $comment))->toBeFalse()
+        ->and(Gate::forUser($student)->allows('update', $comment))->toBeFalse();
+
+    $comment->status = CommentStatus::Visible;
     $comment->update(['status' => CommentStatus::Hidden]);
 
     expect(Gate::forUser($student)->allows('view', $comment))->toBeFalse()
