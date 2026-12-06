@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\LessonController;
+use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
@@ -34,6 +36,15 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
+
+        Route::post('/courses/{course}/lessons', [LessonController::class, 'store'])
+            ->whereUuid('course')->name('lessons.store');
+        Route::put('/courses/{course}/lessons/order', [LessonOrderController::class, 'update'])
+            ->whereUuid('course')->name('lessons.reorder');
+        Route::put('/lessons/{lesson}', [LessonController::class, 'update'])
+            ->whereUuid('lesson')->name('lessons.update');
+        Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])
+            ->whereUuid('lesson')->name('lessons.destroy');
     });
 });
 
