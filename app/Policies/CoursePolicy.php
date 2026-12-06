@@ -30,8 +30,7 @@ class CoursePolicy
             return true;
         }
 
-        return $role === MemberRole::Student
-            && $course->status === CourseStatus::Published
+        return $course->status === CourseStatus::Published
             && $course->students()->whereKey($user->getKey())->exists();
     }
 
@@ -69,11 +68,6 @@ class CoursePolicy
 
         return $role === MemberRole::Admin
             || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey());
-    }
-
-    public function canAccessCourse(User $user, Course $course): bool
-    {
-        return $this->view($user, $course);
     }
 
     public function roleInCurrentOrganization(User $user, Course $course): ?MemberRole
