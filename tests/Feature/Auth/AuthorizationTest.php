@@ -22,7 +22,6 @@ function authorizeInOrganization(User $user, Organization $organization): void
     $session->put('current_organization_id', $organization->getKey());
     app('request')->setLaravelSession($session);
     app(CurrentOrganization::class)->set($organization->getKey());
-    app(CurrentOrganization::class)->set($organization->getKey());
 }
 
 it('prevents a teacher from editing another teacher course', function () {
