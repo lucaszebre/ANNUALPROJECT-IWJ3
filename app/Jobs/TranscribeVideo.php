@@ -26,8 +26,11 @@ class TranscribeVideo implements ShouldQueue
     /** Seconds to wait before the retry. */
     public int $backoff = 60;
 
-    /** Must stay below the retry_after of the database_long connection. */
-    public int $timeout = 3600;
+    /**
+     * Covers download/probing plus the two independently bounded FFmpeg and Whisper stages.
+     * Keep in sync with the worker timeout and database_long.retry_after.
+     */
+    public int $timeout = 7200;
 
     public bool $failOnTimeout = true;
 
@@ -103,6 +106,11 @@ class TranscribeVideo implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        Log::error('video transcription failed permanently', [
+            'video_id' => $this->video->id,
+            'exception' => $exception?->getMessage(),
+        ]);
+
         $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
     }
 
@@ -117,8 +125,16 @@ class TranscribeVideo implements ShouldQueue
 
         $output = fopen($local, 'wb');
 
+        if (! is_resource($output)) {
+            fclose($input);
+
+            throw new RuntimeException("Cannot create a local source file for video {$this->video->id}.");
+        }
+
         try {
-            stream_copy_to_stream($input, $output);
+            if (stream_copy_to_stream($input, $output) === false) {
+                throw new RuntimeException("Cannot download the source of video {$this->video->id}.");
+            }
         } finally {
             fclose($input);
             fclose($output);
@@ -170,21 +186,41 @@ class TranscribeVideo implements ShouldQueue
     private function segments(string $jsonPath): array
     {
         $data = json_decode(File::get($jsonPath), true, flags: JSON_THROW_ON_ERROR);
-        $items = $data['transcription'] ?? $data['segments'] ?? [];
+        if (! is_array($data) || (! array_key_exists('transcription', $data) && ! array_key_exists('segments', $data))) {
+            throw new RuntimeException("Whisper returned an invalid transcript structure for video {$this->video->id}.");
+        }
+
+        $items = $data['transcription'] ?? $data['segments'];
+
+        if (! is_array($items)) {
+            throw new RuntimeException("Whisper returned invalid transcript segments for video {$this->video->id}.");
+        }
+
         $segments = [];
 
         foreach ($items as $item) {
-            $start = $this->timestampToMilliseconds(
-                $item['offsets']['from'] ?? $item['timestamps']['from'] ?? $item['start'] ?? 0,
-            );
-            $end = $this->timestampToMilliseconds(
-                $item['offsets']['to'] ?? $item['timestamps']['to'] ?? $item['end'] ?? $start,
-            );
+            if (! is_array($item)) {
+                continue;
+            }
+
+            // whisper.cpp's offsets are milliseconds. The standard segments format uses seconds.
+            if (isset($item['offsets'])) {
+                $start = $this->timestampToMilliseconds($item['offsets']['from'] ?? 0, 'milliseconds');
+                $end = $this->timestampToMilliseconds($item['offsets']['to'] ?? $start, 'milliseconds');
+            } elseif (isset($item['timestamps'])) {
+                $start = $this->timestampToMilliseconds($item['timestamps']['from'] ?? 0, 'milliseconds');
+                $end = $this->timestampToMilliseconds($item['timestamps']['to'] ?? $start, 'milliseconds');
+            } else {
+                $start = $this->timestampToMilliseconds($item['start'] ?? 0, 'seconds');
+                $end = $this->timestampToMilliseconds($item['end'] ?? $start, 'seconds');
+            }
+
             $text = trim((string) ($item['text'] ?? ''));
 
             if ($text !== '') {
+                $start = max(0, $start);
                 $segments[] = [
-                    'start_ms' => max(0, $start),
+                    'start_ms' => $start,
                     'end_ms' => max($start, $end),
                     'text' => $text,
                 ];
@@ -194,10 +230,10 @@ class TranscribeVideo implements ShouldQueue
         return $segments;
     }
 
-    private function timestampToMilliseconds(mixed $value): int
+    private function timestampToMilliseconds(mixed $value, string $numericUnit): int
     {
         if (is_int($value) || is_float($value)) {
-            return (int) round((float) $value);
+            return (int) round($numericUnit === 'seconds' ? (float) $value * 1000 : (float) $value);
         }
 
         if (! is_string($value)) {
