@@ -5,19 +5,27 @@
 
 ## Decision
 
-The organisation selected in the session is the tenant context for a request. The
-`organization.selected` middleware verifies that the authenticated user is still
-a member before allowing organisation-scoped routes to continue.
+The organisation selected for the current request is the tenant context. The
+`ResolveCurrentOrganization` middleware validates the selected organisation
+against the authenticated user's memberships and stores it in the scoped
+`CurrentOrganization` service. Policies and role gates must read the tenant
+context from `app(CurrentOrganization::class)->id()`, not directly from the
+session. This also allows jobs to establish their own context with
+`CurrentOrganization::within()`.
 
 Policies must check both the current organisation and the user's membership in
 that organisation. A teacher may manage only courses whose `owner_id` is their
 user id. An administrator may manage every course in the current organisation.
-Roles from another organisation never grant access to the selected organisation.
+Students may view only published courses in which they are enrolled. Roles
+from another organisation never grant access to the selected organisation.
+
+Comments are visible and editable by their author only while their status is
+visible. Course owners and administrators may moderate comments by hiding them;
+moderation does not grant permission to rewrite a student's comment.
 
 ## 403 versus 404
 
 Use `404 Not Found` when tenant-scoped model binding cannot find a resource in
 the current organisation. Use `403 Forbidden` when a resource has already been
-loaded and the policy denies the user's role or ownership. Endpoints that bind
-resources without tenant scoping may therefore return 403 for a foreign resource;
-prefer tenant-scoped lookups where the tenant isolation layer is available.
+loaded and the policy denies the user's role, enrollment, publication status,
+or ownership.
