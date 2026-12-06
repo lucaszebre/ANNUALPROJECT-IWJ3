@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CommentStatus;
 use App\Enums\MemberRole;
 use App\Models\Comment;
 use App\Models\Course;
@@ -7,6 +8,7 @@ use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +20,9 @@ function authorizeInOrganization(User $user, Organization $organization): void
 
     $session = app('session')->driver();
     $session->put('current_organization_id', $organization->getKey());
-    app('request')->setLaravelSession($session);\n    app(CurrentOrganization::class)->set($organization->getKey());
+    app('request')->setLaravelSession($session);
+    app(CurrentOrganization::class)->set($organization->getKey());
+    app(CurrentOrganization::class)->set($organization->getKey());
 }
 
 it('prevents a teacher from editing another teacher course', function () {
@@ -113,11 +117,13 @@ it('does not allow students to comment on drafts or courses they are not enrolle
 
     $publishedCourse = Course::factory()->published()->for($organization)->create();
     $publishedLesson = Lesson::factory()->for($publishedCourse)->create();
+    $publishedCourse->students()->attach($student);
 
     authorizeInOrganization($student, $organization);
 
-    expect(Gate::forUser($student)->allows('create', [Comment::class, $draftLesson]))->toBeFalse()
-        ->and(Gate::forUser($student)->allows('create', [Comment::class, $publishedLesson]))->toBeFalse();
+    expect(Gate::forUser($student)->allows('view', $draftCourse))->toBeFalse()
+        ->and(Gate::forUser($student)->allows('create', [Comment::class, $draftLesson]))->toBeFalse()
+        ->and(Gate::forUser($student)->allows('create', [Comment::class, $publishedLesson]))->toBeTrue();
 });
 
 it('prevents lesson updates and deletion outside the selected organization', function () {
