@@ -2,11 +2,13 @@
 
 use App\Enums\CodeLanguage;
 use App\Enums\SubmissionStatus;
+use App\Jobs\Middleware\InOrganization;
 use App\Jobs\RunSubmission;
 use App\Models\Exercise;
 use App\Models\ExerciseTest;
 use App\Models\Submission;
 use App\Sandbox\SandboxException;
+use App\Support\CurrentOrganization;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 
@@ -186,4 +188,26 @@ it('does not start tests that cannot fit in the job time', function () {
     Process::assertNothingRan();
     expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
         ->and($submission->results()->where('timed_out', true)->count())->toBe(2);
+});
+
+it('runs in the organisation of its submission', function () {
+    $submission = sandboxSubmission();
+
+    expect((new RunSubmission($submission))->middleware())
+        ->toEqual([new InOrganization($submission->organization_id)]);
+});
+
+it('grades the submission inside its organisation', function () {
+    $seen = null;
+    Process::fake(function (PendingProcess $process) use (&$seen) {
+        $seen = app(CurrentOrganization::class)->id();
+
+        return Process::result("1\n");
+    });
+    $submission = sandboxSubmission(tests: 1);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($seen)->toBe($submission->organization_id)
+        ->and(app(CurrentOrganization::class)->id())->toBeNull();
 });

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\JobQueue;
 use App\Enums\SubmissionStatus;
+use App\Jobs\Middleware\InOrganization;
 use App\Models\Submission;
 use App\Sandbox\SandboxRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,6 +35,16 @@ class RunSubmission implements ShouldQueue
     {
         $this->onConnection(JobQueue::Sandbox->connection());
         $this->onQueue(JobQueue::Sandbox->value);
+    }
+
+    /**
+     * Grades in the submission's organization, so its queries and new rows stay in it.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new InOrganization($this->submission->organization_id)];
     }
 
     public function handle(SandboxRunner $runner): void
