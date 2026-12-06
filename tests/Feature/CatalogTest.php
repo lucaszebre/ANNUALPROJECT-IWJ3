@@ -1,14 +1,14 @@
 <?php
 
-use App\\Enums\\CompletionSource;
-use App\\Enums\\CourseLevel;
-use App\\Models\\Category;
-use App\\Models\\Course;
-use App\\Models\\Lesson;
-use App\\Models\\Membership;
-use App\\Models\\Organization;
-use App\\Models\\User;
-use App\\Models\\Video;
+use App\Enums\CompletionSource;
+use App\Enums\CourseLevel;
+use App\Models\Category;
+use App\Models\Course;
+use App\Models\Lesson;
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\User;
+use App\Models\Video;
 
 beforeEach(function () {
     $this->organization = Organization::factory()->create();
