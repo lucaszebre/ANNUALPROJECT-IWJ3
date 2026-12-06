@@ -52,6 +52,7 @@ return [
     'whisper_binary' => env('WHISPER_BINARY', '/opt/whisper/bin/whisper-cli'),
     'whisper_model' => env('WHISPER_MODEL', '/opt/whisper/models/ggml-small.bin'),
     'whisper_threads' => (int) env('WHISPER_THREADS', 4),
+    // Each stage has its own cap; the job timeout must allow both stages plus overhead.
     'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3300),
 
     /*
