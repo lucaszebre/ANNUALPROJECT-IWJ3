@@ -15,10 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['organization_id', 'lesson_id', 'user_id', 'parent_id', 'timecode_seconds', 'body', 'status'])]
 /**
  * @property CommentStatus $status
  */
+#[Fillable(['organization_id', 'lesson_id', 'user_id', 'parent_id', 'timecode_seconds', 'body', 'status'])]
 class Comment extends Model
 {
     /** @use HasFactory<CommentFactory> */
