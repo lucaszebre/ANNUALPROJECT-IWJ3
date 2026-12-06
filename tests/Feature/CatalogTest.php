@@ -1,14 +1,14 @@
 <?php
 
-use App\Enums\CompletionSource;
-use App\Enums\CourseLevel;
-use App\Models\Category;
-use App\Models\Course;
-use App\Models\Lesson;
-use App\Models\Membership;
-use App\Models\Organization;
-use App\Models\User;
-use App\Models\Video;
+use App\\Enums\\CompletionSource;
+use App\\Enums\\CourseLevel;
+use App\\Models\\Category;
+use App\\Models\\Course;
+use App\\Models\\Lesson;
+use App\\Models\\Membership;
+use App\\Models\\Organization;
+use App\\Models\\User;
+use App\\Models\\Video;
 
 beforeEach(function () {
     $this->organization = Organization::factory()->create();
@@ -167,10 +167,10 @@ it('shows a student their progress, the completed, current and locked lessons', 
 
 it('sends a student to the current lesson from "Commencer"', function () {
     $course = publishedCourse();
-    Lesson::factory()->for($course)->create(['position' => 1]);
+    $lesson = Lesson::factory()->for($course)->create(['position' => 1]);
     $student = User::factory()->create();
     Membership::factory()->for($this->organization)->for($student)->create();
 
     $this->actingAs($student)->get(route('courses.start', $course))
-        ->assertRedirect(route('courses.show', $course).'#programme');
+        ->assertRedirect(route('lessons.show', $lesson));
 });
