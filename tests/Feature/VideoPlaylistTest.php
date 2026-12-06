@@ -16,6 +16,7 @@ beforeEach(function () {
     );
 
     $this->organization = Organization::factory()->create();
+    // Every request works in the organisation the user picked (ResolveCurrentOrganization).
     $this->withSession(['current_organization_id' => $this->organization->id]);
     $this->teacher = User::factory()->create();
     Membership::factory()->teacher()->for($this->organization)->for($this->teacher)->create();
@@ -129,7 +130,14 @@ it('refuses a student enrolled in the same course from another organization', fu
     $this->actingAs($this->student)
         ->withSession(['current_organization_id' => $this->organization->id])
         ->get(route('videos.hls.master', $foreignVideo))
-        ->assertForbidden();
+        ->assertNotFound();
+});
+
+it('sends a member who has not picked an organisation to the selection page', function () {
+    $this->actingAs($this->student)
+        ->withSession(['current_organization_id' => null])
+        ->get(route('videos.hls.master', $this->video))
+        ->assertRedirect(route('organizations.select'));
 });
 
 it('refuses guests', function () {

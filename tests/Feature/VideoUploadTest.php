@@ -20,6 +20,7 @@ beforeEach(function () {
     );
 
     $this->organization = Organization::factory()->create();
+    // Every request works in the organisation the user picked (ResolveCurrentOrganization).
     $this->withSession(['current_organization_id' => $this->organization->id]);
     $this->teacher = User::factory()->create();
     Membership::factory()->teacher()->for($this->organization)->for($this->teacher)->create();
@@ -64,18 +65,17 @@ it('lets an admin of the organisation upload to any course', function () {
     requestUploadUrl($this->lesson)->assertOk();
 });
 
-it('refuses other teachers and other organisations', function () {
+it('refuses other teachers, and does not find the lesson from another organisation', function () {
     $colleague = User::factory()->create();
     Membership::factory()->teacher()->for($this->organization)->for($colleague)->create();
     $outsider = User::factory()->create();
-    $foreignOrganization = Organization::factory()->create();
-    Membership::factory()->admin()->for($foreignOrganization)->for($outsider)->create();
+    $otherOrganization = Organization::factory()->create();
+    Membership::factory()->admin()->for($otherOrganization)->for($outsider)->create();
 
     $this->actingAs($colleague);
     requestUploadUrl($this->lesson)->assertForbidden();
-    $this->actingAs($outsider)
-        ->withSession(['current_organization_id' => $foreignOrganization->id]);
-    requestUploadUrl($this->lesson)->assertForbidden();
+    $this->actingAs($outsider)->withSession(['current_organization_id' => $otherOrganization->id]);
+    requestUploadUrl($this->lesson)->assertNotFound();
 });
 
 it('refuses an upload URL for a lesson from another organization', function () {
