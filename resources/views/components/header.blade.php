@@ -1,4 +1,4 @@
-{{--
+{{-- 
     Site header (Figma "Navigation / Header desktop"), 64 px high, stuck to the top of the page.
     Visitor: links, search, "Connexion" and "Créer un compte".
     Signed-in student: links with "Mes apprentissages", search, organisation, account menu.
@@ -11,7 +11,11 @@
 
 @php
     $user = auth()->user();
-    $membership = $user?->memberships()->with('organization')->first();
+    $organizationId = app(\App\Support\CurrentOrganization::class)->id();
+    $membership = $user?->memberships()
+        ->with('organization')
+        ->where('organization_id', $organizationId)
+        ->first();
     $link = fn (string $name) => Route::has($name) ? route($name) : '#';
 @endphp
 
