@@ -114,7 +114,6 @@ it('marks the video failed when transcription gives up', function () {
     expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Failed);
 });
 
-
 it('converts standard Whisper segment timestamps from seconds to milliseconds, including videos over one hour', function () {
     Process::fake(function ($process) {
         $command = $process->command;
@@ -212,4 +211,3 @@ it('uses a worker timeout longer than the two transcription stage limits', funct
         ->and(config('videos.whisper_timeout_seconds'))->toBeLessThan(3600)
         ->and(config('queue.connections.database_long.retry_after'))->toBeGreaterThan(7200);
 });
-
