@@ -3,13 +3,7 @@
 namespace App\Providers;
 
 use App\Enums\MemberRole;
-use App\Models\Comment;
-use App\Models\Course;
-use App\Models\Lesson;
 use App\Models\User;
-use App\Policies\CommentPolicy;
-use App\Policies\CoursePolicy;
-use App\Policies\LessonPolicy;
 use App\Support\CurrentOrganization;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +15,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // One per request or queued job (see CurrentOrganization).
         $this->app->scoped(CurrentOrganization::class);
     }
 
@@ -29,10 +24,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::policy(Course::class, CoursePolicy::class);
-        Gate::policy(Lesson::class, LessonPolicy::class);
-        Gate::policy(Comment::class, CommentPolicy::class);
-
         // Role checks used by the navigation (@can), scoped to the selected organisation.
         Gate::define('teach', function (User $user): bool {
             $organizationId = app(CurrentOrganization::class)->id();
