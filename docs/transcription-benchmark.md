@@ -32,10 +32,30 @@ Les deux transcriptions ont produit 7 segments chacune. La moyenne indique envir
 extrapolée comme une garantie : les échantillons courts ne représentent pas les
 variations de débit, de contenu ou de charge sur une longue vidéo.
 
+## Procédure de mesure sur le VPS
+
+Cette mesure nécessite un accès au VPS et doit être faite après déploiement de cette
+branche. Elle n'a pas été simulée ni extrapolée à partir des résultats locaux.
+
+1. Vérifier qu'un seul worker de transcription tourne :
+   `docker compose -f compose.prod.yml ps queue-transcription`.
+2. Relever le CPU et la mémoire du VPS (`lscpu`, `free -h`) ainsi que la valeur de
+   `WHISPER_THREADS` et le modèle utilisé (`WHISPER_MODEL`).
+3. Depuis l'interface, faire transcoder des vidéos représentatives d'environ 5, 15 et
+   60 minutes. Attendre la fin de chaque job avant de lancer l'échantillon suivant.
+4. Récupérer les mesures du worker :
+   `docker compose -f compose.prod.yml logs --since=2h queue-transcription | grep 'video transcription benchmark'`.
+   Chaque entrée contient `video_seconds`, `transcription_seconds` et `ratio`.
+5. Répéter idéalement trois fois chaque durée et calculer la médiane des ratios.
+   Pour convertir un ratio en durée estimée par heure de vidéo : `ratio × 3600` secondes.
+
+Ne pas présenter une projection locale comme une mesure VPS. Conserver les sorties
+anonymisées des logs, les caractéristiques matérielles et les médianes dans cette
+section lors de la mesure de production.
+
 ## Mesure de production à compléter
 
-Le VPS de production n'a pas été mesuré. Avant de conclure sur sa capacité, mesurer
-des vidéos représentatives de 5, 15 et 60 minutes, avec un seul worker actif, idéalement
-trois exécutions par durée et la médiane. Relever le modèle CPU, la RAM disponible,
-le nombre de threads et la charge système. La durée du job et son ratio sont également
-écrits dans le journal Laravel (`video_seconds`, `transcription_seconds`, `ratio`).
+Le VPS de production n'a pas été mesuré car l'accès au serveur n'est pas disponible
+pour l'auteure de cette branche. Les mesures locales ci-dessus documentent le coût
+CPU de Whisper ; la procédure ci-dessus permet à un membre de l'équipe ayant accès au
+VPS de compléter la validation de production sans modifier le code.
