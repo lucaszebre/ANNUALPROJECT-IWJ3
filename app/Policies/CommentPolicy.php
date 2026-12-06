@@ -41,7 +41,7 @@ class CommentPolicy
 
     public function moderate(User $user, Comment $comment): bool
     {
-        if ($comment->status !== CommentStatus::Visible) {
+        if (CommentStatus::tryFrom((string) $comment->getRawOriginal('status')) !== CommentStatus::Visible) {
             return false;
         }
 
