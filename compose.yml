@@ -92,7 +92,7 @@ services:
   queue-transcription:
     <<: *php-service
     user: www-data
-    command: ["php", "artisan", "queue:work", "database_long", "--queue=transcription", "--timeout=3600", "--tries=2", "--sleep=3", "--max-time=7200"]
+    command: ["php", "artisan", "queue:work", "database_long", "--queue=transcription", "--timeout=7200", "--tries=2", "--sleep=3", "--max-time=7200"]
     depends_on:
       app:
         condition: service_healthy
