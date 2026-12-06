@@ -2,9 +2,11 @@
 
 namespace App\Policies;
 
+use App\Enums\CourseStatus;
 use App\Enums\MemberRole;
 use App\Models\Course;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 
 class CoursePolicy
 {
@@ -17,7 +19,20 @@ class CoursePolicy
 
     public function view(User $user, Course $course): bool
     {
-        return $this->canAccessCourse($user, $course);
+        $role = $this->roleInCurrentOrganization($user, $course);
+
+        if ($role === null) {
+            return false;
+        }
+
+        if ($role === MemberRole::Admin
+            || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey())) {
+            return true;
+        }
+
+        return $role === MemberRole::Student
+            && $course->status === CourseStatus::Published
+            && $course->students()->whereKey($user->getKey())->exists();
     }
 
     public function create(User $user): bool
@@ -52,17 +67,13 @@ class CoursePolicy
     {
         $role = $this->roleInCurrentOrganization($user, $course);
 
-        if ($role === null) {
-            return false;
-        }
-
         return $role === MemberRole::Admin
             || ($role === MemberRole::Teacher && $course->owner_id === $user->getKey());
     }
 
     public function canAccessCourse(User $user, Course $course): bool
     {
-        return $this->roleInCurrentOrganization($user, $course) !== null;
+        return $this->view($user, $course);
     }
 
     public function roleInCurrentOrganization(User $user, Course $course): ?MemberRole
@@ -78,12 +89,6 @@ class CoursePolicy
 
     private function currentOrganizationId(): ?string
     {
-        if (! request()->hasSession()) {
-            return null;
-        }
-
-        $organizationId = request()->session()->get('current_organization_id');
-
-        return is_string($organizationId) ? $organizationId : null;
+        return app(CurrentOrganization::class)->id();
     }
 }
