@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
@@ -31,7 +32,7 @@ Route::middleware('auth')->group(function (): void {
     });
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware('auth')->group(function (): void {
     Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
         ->name('lessons.video.upload-url');
     Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
@@ -42,6 +43,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
         ->name('videos.hls.rendition');
 });
+
+Route::get('/catalogue', [CatalogController::class, 'index'])->name('catalog');
+Route::get('/courses/{course}', [CatalogController::class, 'show'])->whereUuid('course')->name('courses.show');
+Route::get('/courses/{course}/start', [CatalogController::class, 'start'])->whereUuid('course')
+    ->middleware('auth')->name('courses.start');
 
 // Local and tests only: the design system, to compare the components with Figma.
 if (app()->environment(['local', 'testing'])) {
