@@ -3,7 +3,6 @@
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
-use App\Support\CurrentOrganization;
 
 it('shows the visitor header with sign-in actions', function () {
     $this->get(route('design-system'))
