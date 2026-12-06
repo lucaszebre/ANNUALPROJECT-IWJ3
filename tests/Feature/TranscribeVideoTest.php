@@ -113,3 +113,103 @@ it('marks the video failed when transcription gives up', function () {
 
     expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Failed);
 });
+
+
+it('converts standard Whisper segment timestamps from seconds to milliseconds, including videos over one hour', function () {
+    Process::fake(function ($process) {
+        $command = $process->command;
+
+        if ($command[0] === 'ffprobe') {
+            return Process::result(json_encode(['streams' => [['index' => 0]]]));
+        }
+
+        if ($command[0] === 'ffmpeg') {
+            File::put(end($command), 'wav');
+
+            return Process::result();
+        }
+
+        $jsonBase = $command[array_search('-of', $command, true) + 1];
+        File::put($jsonBase.'.json', json_encode([
+            'segments' => [
+                ['start' => 3661.25, 'end' => 3662.5, 'text' => 'Après une heure'],
+            ],
+        ]));
+
+        return Process::result();
+    });
+
+    (new TranscribeVideo($this->video))->handle();
+
+    $segment = $this->video->fresh()->transcriptSegments()->first();
+
+    expect($segment->start_ms)->toBe(3661250)
+        ->and($segment->end_ms)->toBe(3662500);
+
+    expect(Storage::disk('s3')->get($this->video->subtitlesPath()))
+        ->toContain('01:01:01.250 --> 01:01:02.500');
+});
+
+it('rejects malformed Whisper JSON structures instead of marking the transcript ready', function () {
+    Process::fake(function ($process) {
+        $command = $process->command;
+
+        if ($command[0] === 'ffprobe') {
+            return Process::result(json_encode(['streams' => [['index' => 0]]]));
+        }
+
+        if ($command[0] === 'ffmpeg') {
+            File::put(end($command), 'wav');
+
+            return Process::result();
+        }
+
+        $jsonBase = $command[array_search('-of', $command, true) + 1];
+        File::put($jsonBase.'.json', json_encode(['unexpected' => []]));
+
+        return Process::result();
+    });
+
+    expect(fn () => (new TranscribeVideo($this->video))->handle())
+        ->toThrow(RuntimeException::class, 'invalid transcript structure');
+
+    expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Processing);
+});
+
+it('keeps previously saved transcript segments when a new Whisper run fails', function () {
+    $previous = $this->video->transcriptSegments()->create([
+        'organization_id' => $this->video->organization_id,
+        'start_ms' => 1000,
+        'end_ms' => 2000,
+        'text' => 'Ancienne transcription',
+        'search_config' => $this->video->language->searchConfig(),
+    ]);
+
+    Process::fake(function ($process) {
+        $command = $process->command;
+
+        if ($command[0] === 'ffprobe') {
+            return Process::result(json_encode(['streams' => [['index' => 0]]]));
+        }
+
+        if ($command[0] === 'ffmpeg') {
+            File::put(end($command), 'wav');
+
+            return Process::result();
+        }
+
+        return Process::result('', 'Whisper crashed', 1);
+    });
+
+    expect(fn () => (new TranscribeVideo($this->video))->handle())->toThrow(RuntimeException::class);
+
+    expect($this->video->fresh()->transcriptSegments()->pluck('id')->all())
+        ->toBe([$previous->id]);
+});
+
+it('uses a worker timeout longer than the two transcription stage limits', function () {
+    expect((new TranscribeVideo($this->video))->timeout)->toBe(7200)
+        ->and(config('videos.whisper_timeout_seconds'))->toBeLessThan(3600)
+        ->and(config('queue.connections.database_long.retry_after'))->toBeGreaterThan(7200);
+});
+
