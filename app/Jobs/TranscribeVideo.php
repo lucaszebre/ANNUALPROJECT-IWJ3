@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\JobQueue;
 use App\Enums\TranscriptStatus;
+use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,6 +31,14 @@ class TranscribeVideo implements ShouldQueue
     {
         $this->onConnection(JobQueue::Transcription->connection());
         $this->onQueue(JobQueue::Transcription->value);
+    }
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new InOrganization($this->video->organization_id)];
     }
 
     public function handle(): void
