@@ -10,8 +10,11 @@ The organisation selected for the current request is the tenant context. The
 against the authenticated user's memberships and stores it in the scoped
 `CurrentOrganization` service. Policies and role gates must read the tenant
 context from `app(CurrentOrganization::class)->id()`, not directly from the
-session. This also allows jobs to establish their own context with
-`CurrentOrganization::within()`.
+session.
+
+Queued jobs establish their organisation context with the `InOrganization`
+job middleware. The middleware uses `CurrentOrganization::within()` to set the
+context for the duration of the job and restore the previous context afterwards.
 
 Policies must check both the current organisation and the user's membership in
 that organisation. A teacher may manage only courses whose `owner_id` is their
