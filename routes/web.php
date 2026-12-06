@@ -33,6 +33,8 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
+        Route::get('/videos/{video}/subtitles.vtt', [VideoPlaylistController::class, 'subtitles'])
+            ->name('videos.subtitles');
     });
 });
 

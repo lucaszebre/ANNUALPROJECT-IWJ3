@@ -69,6 +69,19 @@ class Video extends Model
         );
     }
 
+    public function subtitlesPath(): string
+    {
+        return dirname($this->source_path).'/subtitles.vtt';
+    }
+
+    public function subtitlesUrl(): string
+    {
+        return Storage::disk('s3_signing')->temporaryUrl(
+            $this->subtitlesPath(),
+            now()->addMinutes(config('videos.playback_url_ttl_minutes')),
+        );
+    }
+
     /**
      * Videos students may see: transcoding is finished.
      */

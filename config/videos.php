@@ -46,6 +46,15 @@ return [
     'ffmpeg_timeout_seconds' => 3300,
 
     /*
+    | Whisper.cpp settings. The model is bundled in the container so transcription
+    | never depends on a third-party service at runtime.
+    */
+    'whisper_binary' => env('WHISPER_BINARY', '/opt/whisper/bin/whisper-cli'),
+    'whisper_model' => env('WHISPER_MODEL', '/opt/whisper/models/ggml-small.bin'),
+    'whisper_threads' => (int) env('WHISPER_THREADS', 4),
+    'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3300),
+
+    /*
     | How long the signed segment and thumbnail URLs given to the player stay valid.
     | Longer than a video plus its pauses: the player must reload the playlist after that.
     */

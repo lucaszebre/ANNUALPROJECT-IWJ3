@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
 use App\Models\Video;
 use Illuminate\Http\Response;
@@ -42,6 +43,20 @@ class VideoPlaylistController extends Controller
         }, preg_split('/\R/', $this->read("{$directory}/index.m3u8")));
 
         return $this->playlist(implode("\n", $lines));
+    }
+
+    public function subtitles(Video $video): Response
+    {
+        $this->authorizeWatching($video);
+        abort_unless($video->transcript_status === TranscriptStatus::Ready, 404);
+
+        $content = Storage::disk('s3')->get($video->subtitlesPath());
+        abort_if($content === null, 404);
+
+        return response($content, 200, [
+            'Content-Type' => 'text/vtt',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     private function authorizeWatching(Video $video): void
