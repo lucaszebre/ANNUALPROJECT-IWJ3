@@ -35,7 +35,7 @@ class CourseController extends Controller
 
     public function destroy(Course $course): RedirectResponse
     {
-        // TODO once #83 is merged: Gate::authorize('delete', $course);
+        Gate::authorize('delete', $course);
         Gate::authorize('update', $course);
 
         $course->delete(); // soft delete

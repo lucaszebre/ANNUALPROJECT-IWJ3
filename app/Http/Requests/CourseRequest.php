@@ -4,7 +4,6 @@ namespace App\Http\Requests;
 
 use App\Enums\CourseLevel;
 use App\Enums\CoverTone;
-use App\Enums\MemberRole;
 use App\Models\Course;
 use App\Support\CurrentOrganization;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,11 +20,7 @@ class CourseRequest extends FormRequest
             return $this->user()->can('update', $course);
         }
 
-        // TODO once #83 is merged: return $this->user()->can('create', Course::class);
-        $organizationId = app(CurrentOrganization::class)->id();
-
-        return $organizationId !== null
-            && in_array($this->user()->roleIn($organizationId), [MemberRole::Teacher, MemberRole::Admin], true);
+        return $this->user()->can('create', Course::class);
     }
 
     /**
