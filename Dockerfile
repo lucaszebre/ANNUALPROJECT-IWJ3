@@ -12,7 +12,7 @@ FROM php:${PHP_VERSION}-fpm-alpine AS whisper-builder
 RUN apk add --no-cache cmake make g++ git \
     && git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
     && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build \
-        -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
+        -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DBUILD_SHARED_LIBS=OFF \
     && cmake --build /tmp/whisper.cpp/build --config Release -j"$(nproc)" \
     && mkdir -p /opt/whisper/bin \
     && install -m 0755 /tmp/whisper.cpp/build/bin/whisper-cli /opt/whisper/bin/whisper-cli \
@@ -29,7 +29,7 @@ COPY --from=whisper-builder /opt/whisper/bin/whisper-cli /opt/whisper/bin/whispe
 RUN install-php-extensions pdo_pgsql pcntl intl zip bcmath opcache \
     && apk add --no-cache fcgi ffmpeg libstdc++ curl \
     && mkdir -p /opt/whisper/models \
-    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-small.bin \
+    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-small.bin \
         -o /opt/whisper/models/ggml-small.bin \
     && echo "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b  /opt/whisper/models/ggml-small.bin" | sha256sum -c - \
     && apk del curl
