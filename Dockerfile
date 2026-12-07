@@ -10,7 +10,10 @@ ARG CADDY_VERSION=2.10
 # ---------------------------------------------------------------------------
 FROM php:${PHP_VERSION}-fpm-alpine AS whisper-builder
 RUN apk add --no-cache cmake make g++ git \
-    && git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
+    && git init /tmp/whisper.cpp \
+    && git -C /tmp/whisper.cpp remote add origin https://github.com/ggml-org/whisper.cpp.git \
+    && git -C /tmp/whisper.cpp fetch --depth 1 origin 96ec4d9823e9d0211944172da35f9f29134af990 \
+    && git -C /tmp/whisper.cpp checkout --detach FETCH_HEAD \
     && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build \
         -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DBUILD_SHARED_LIBS=OFF \
     && cmake --build /tmp/whisper.cpp/build --config Release -j"$(nproc)" \
