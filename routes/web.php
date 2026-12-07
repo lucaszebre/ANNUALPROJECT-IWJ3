@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CourseController;
+use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
@@ -35,8 +39,28 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.rendition');
         Route::get('/videos/{video}/subtitles.vtt', [VideoPlaylistController::class, 'subtitles'])
             ->name('videos.subtitles');
+
+        Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
+        Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');
+        Route::delete('/courses/{course}', [CourseController::class, 'destroy'])->whereUuid('course')->name('courses.destroy');
+
+        Route::post('/courses/{course}/publication', [CoursePublicationController::class, 'store'])
+            ->whereUuid('course')->name('courses.publish');
+        Route::delete('/courses/{course}/publication', [CoursePublicationController::class, 'destroy'])
+            ->whereUuid('course')->name('courses.unpublish');
+
+        Route::post('/admin/categories', [CategoryController::class, 'store'])->name('admin.categories.store');
+        Route::put('/admin/categories/{category}', [CategoryController::class, 'update'])
+            ->whereUuid('category')->name('admin.categories.update');
+        Route::delete('/admin/categories/{category}', [CategoryController::class, 'destroy'])
+            ->whereUuid('category')->name('admin.categories.destroy');
     });
 });
+
+Route::get('/catalogue', [CatalogController::class, 'index'])->name('catalog');
+Route::get('/courses/{course}', [CatalogController::class, 'show'])->whereUuid('course')->name('courses.show');
+Route::get('/courses/{course}/start', [CatalogController::class, 'start'])->whereUuid('course')
+    ->middleware('auth')->name('courses.start');
 
 // Local and tests only: the design system, to compare the components with Figma.
 if (app()->environment(['local', 'testing'])) {
