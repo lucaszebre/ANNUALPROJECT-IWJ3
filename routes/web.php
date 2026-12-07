@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CourseController;
+use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
@@ -34,6 +37,21 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
+
+        Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
+        Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');
+        Route::delete('/courses/{course}', [CourseController::class, 'destroy'])->whereUuid('course')->name('courses.destroy');
+
+        Route::post('/courses/{course}/publication', [CoursePublicationController::class, 'store'])
+            ->whereUuid('course')->name('courses.publish');
+        Route::delete('/courses/{course}/publication', [CoursePublicationController::class, 'destroy'])
+            ->whereUuid('course')->name('courses.unpublish');
+
+        Route::post('/admin/categories', [CategoryController::class, 'store'])->name('admin.categories.store');
+        Route::put('/admin/categories/{category}', [CategoryController::class, 'update'])
+            ->whereUuid('category')->name('admin.categories.update');
+        Route::delete('/admin/categories/{category}', [CategoryController::class, 'destroy'])
+            ->whereUuid('category')->name('admin.categories.destroy');
     });
 });
 
