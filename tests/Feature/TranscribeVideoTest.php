@@ -2,8 +2,8 @@
 
 use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
-use App\Jobs\TranscribeVideo;
 use App\Jobs\TranscodeVideo;
+use App\Jobs\TranscribeVideo;
 use App\Models\TranscriptSegment;
 use App\Models\Video;
 use Illuminate\Support\Facades\File;
