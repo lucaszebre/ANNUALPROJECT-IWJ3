@@ -6,24 +6,33 @@ ARG NODE_VERSION=24
 ARG CADDY_VERSION=2.10
 
 # ---------------------------------------------------------------------------
-# php-base: PHP-FPM + the extensions the app needs (shared by every PHP stage)
+# whisper-builder: compile a pinned whisper.cpp release without shipping toolchains
+# ---------------------------------------------------------------------------
+FROM php:${PHP_VERSION}-fpm-alpine AS whisper-builder
+RUN apk add --no-cache cmake make g++ git \
+    && git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp \
+    && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build \
+        -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
+    && cmake --build /tmp/whisper.cpp/build --config Release -j"$(nproc)" \
+    && mkdir -p /opt/whisper/bin \
+    && install -m 0755 /tmp/whisper.cpp/build/bin/whisper-cli /opt/whisper/bin/whisper-cli \
+    && rm -rf /tmp/whisper.cpp
+
+# ---------------------------------------------------------------------------
+# php-base: PHP-FPM + runtime dependencies shared by every PHP stage
 # ---------------------------------------------------------------------------
 FROM php:${PHP_VERSION}-fpm-alpine AS php-base
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 # Add gd / exif here later if image processing is needed.
 # ffmpeg (with ffprobe) is used by the TranscodeVideo and TranscribeVideo jobs.
-# whisper.cpp is compiled once in this shared PHP base for every worker stage.
+COPY --from=whisper-builder /opt/whisper/bin/whisper-cli /opt/whisper/bin/whisper-cli
 RUN install-php-extensions pdo_pgsql pcntl intl zip bcmath opcache \
-    && apk add --no-cache fcgi ffmpeg cmake make g++ git curl \
-    && git clone --depth 1 https://github.com/ggerganov/whisper.cpp.git /tmp/whisper.cpp \
-    && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build \
-        -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
-    && cmake --build /tmp/whisper.cpp/build --config Release -j"$(nproc)" \
-    && mkdir -p /opt/whisper/bin /opt/whisper/models \
-    && install -m 0755 /tmp/whisper.cpp/build/bin/whisper-cli /opt/whisper/bin/whisper-cli \
-    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
+    && apk add --no-cache fcgi ffmpeg libstdc++ curl \
+    && mkdir -p /opt/whisper/models \
+    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/ggml-small.bin \
         -o /opt/whisper/models/ggml-small.bin \
-    && rm -rf /tmp/whisper.cpp
+    && echo "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b  /opt/whisper/models/ggml-small.bin" | sha256sum -c - \
+    && apk del curl
 COPY docker/php/app.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-app.conf
 WORKDIR /var/www/html
