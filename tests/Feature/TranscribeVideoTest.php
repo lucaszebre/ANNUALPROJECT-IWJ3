@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\TranscriptStatus;
+use App\Enums\VideoStatus;
 use App\Jobs\TranscribeVideo;
+use App\Jobs\TranscodeVideo;
 use App\Models\TranscriptSegment;
 use App\Models\Video;
 use Illuminate\Support\Facades\File;
@@ -97,6 +99,17 @@ it('does not mark a silent video ready when storing its WebVTT fails', function 
         ->toThrow(RuntimeException::class, "Unable to store subtitles for video {$this->video->id}.");
 
     expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Processing);
+});
+
+it('re-dispatches transcription when transcoding is already ready but the transcript is pending', function () {
+    $this->video->update([
+        'status' => VideoStatus::Ready,
+        'transcript_status' => TranscriptStatus::Pending,
+    ]);
+
+    (new TranscodeVideo($this->video))->handle();
+
+    Queue::assertPushed(TranscribeVideo::class);
 });
 
 it('leaves an already transcribed video alone', function () {
