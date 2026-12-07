@@ -31,7 +31,7 @@ class LessonController extends Controller
 
     public function destroy(Lesson $lesson, DeleteLesson $deleteLesson): RedirectResponse
     {
-        Gate::authorize('update', $lesson->course);
+        Gate::authorize('delete', $lesson);
 
         $deleteLesson->handle($lesson);
 

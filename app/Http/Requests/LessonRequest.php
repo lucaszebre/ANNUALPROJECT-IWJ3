@@ -15,10 +15,10 @@ class LessonRequest extends FormRequest
     {
         /** @var Lesson|null $lesson */
         $lesson = $this->route('lesson');
-        /** @var Course $course */
-        $course = $lesson->course ?? $this->route('course');
 
-        return $this->user()->can('update', $course);
+        return $lesson
+            ? $this->user()->can('update', $lesson)
+            : $this->user()->can('create', [Lesson::class, $this->route('course')]);
     }
 
     /**
