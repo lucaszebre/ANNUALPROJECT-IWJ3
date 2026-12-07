@@ -31,7 +31,7 @@ class TranscribeVideo implements ShouldQueue
      * Covers download/probing plus the two independently bounded FFmpeg and Whisper stages.
      * Keep in sync with the worker timeout and database_long.retry_after.
      */
-    public int $timeout = 7200;
+    public int $timeout = 3600;
 
     public bool $failOnTimeout = true;
 
@@ -57,6 +57,20 @@ class TranscribeVideo implements ShouldQueue
     public function handle(): void
     {
         if ($this->video->transcript_status === TranscriptStatus::Ready) {
+            return;
+        }
+
+        $duration = (int) ($this->video->duration_seconds ?? 0);
+        $maximumDuration = (int) config('videos.max_transcription_duration_seconds');
+
+        if ($duration <= 0 || $duration > $maximumDuration) {
+            Log::warning('video exceeds the supported transcription duration', [
+                'video_id' => $this->video->id,
+                'video_seconds' => $duration,
+                'maximum_video_seconds' => $maximumDuration,
+            ]);
+            $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
+
             return;
         }
 
@@ -88,7 +102,9 @@ class TranscribeVideo implements ShouldQueue
             $segments = $this->segments("{$jsonBase}.json");
 
             $subtitles = $this->webVtt($segments);
-            DB::transaction(function () use ($segments, $subtitles): void {
+            $this->storeSubtitles($subtitles);
+
+            DB::transaction(function () use ($segments): void {
                 $this->video->transcriptSegments()->delete();
 
                 foreach ($segments as $segment) {
@@ -101,7 +117,6 @@ class TranscribeVideo implements ShouldQueue
                     ]);
                 }
 
-                $this->storeSubtitles($subtitles);
                 $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
             });
             $this->logBenchmark($startedAt);
@@ -117,6 +132,7 @@ class TranscribeVideo implements ShouldQueue
             'exception' => $exception?->getMessage(),
         ]);
 
+        File::deleteDirectory(storage_path("app/transcription/{$this->video->id}"));
         $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
     }
 
@@ -192,70 +208,32 @@ class TranscribeVideo implements ShouldQueue
     private function segments(string $jsonPath): array
     {
         $data = json_decode(File::get($jsonPath), true, flags: JSON_THROW_ON_ERROR);
-        if (! is_array($data) || (! array_key_exists('transcription', $data) && ! array_key_exists('segments', $data))) {
+
+        if (! is_array($data) || ! is_array($data['transcription'] ?? null)) {
             throw new RuntimeException("Whisper returned an invalid transcript structure for video {$this->video->id}.");
-        }
-
-        $items = $data['transcription'] ?? $data['segments'];
-
-        if (! is_array($items)) {
-            throw new RuntimeException("Whisper returned invalid transcript segments for video {$this->video->id}.");
         }
 
         $segments = [];
 
-        foreach ($items as $item) {
-            if (! is_array($item)) {
+        foreach ($data['transcription'] as $item) {
+            if (! is_array($item) || ! is_array($item['offsets'] ?? null)) {
                 continue;
             }
 
-            // whisper.cpp's offsets are milliseconds. The standard segments format uses seconds.
-            if (isset($item['offsets'])) {
-                $start = $this->timestampToMilliseconds($item['offsets']['from'] ?? 0, 'milliseconds');
-                $end = $this->timestampToMilliseconds($item['offsets']['to'] ?? $start, 'milliseconds');
-            } elseif (isset($item['timestamps'])) {
-                $start = $this->timestampToMilliseconds($item['timestamps']['from'] ?? 0, 'milliseconds');
-                $end = $this->timestampToMilliseconds($item['timestamps']['to'] ?? $start, 'milliseconds');
-            } else {
-                $start = $this->timestampToMilliseconds($item['start'] ?? 0, 'seconds');
-                $end = $this->timestampToMilliseconds($item['end'] ?? $start, 'seconds');
-            }
-
+            $start = max(0, (int) ($item['offsets']['from'] ?? 0));
+            $end = max($start, (int) ($item['offsets']['to'] ?? $start));
             $text = trim((string) ($item['text'] ?? ''));
 
             if ($text !== '') {
-                $start = max(0, $start);
                 $segments[] = [
                     'start_ms' => $start,
-                    'end_ms' => max($start, $end),
+                    'end_ms' => $end,
                     'text' => $text,
                 ];
             }
         }
 
         return $segments;
-    }
-
-    private function timestampToMilliseconds(mixed $value, string $numericUnit): int
-    {
-        if (is_int($value) || is_float($value)) {
-            return (int) round($numericUnit === 'seconds' ? (float) $value * 1000 : (float) $value);
-        }
-
-        if (! is_string($value)) {
-            return 0;
-        }
-
-        if (preg_match('/^(\d{2,}):(\d{2}):(\d{2})[,.](\d{3})$/', $value, $matches)) {
-            return ((int) $matches[1] * 3600 + (int) $matches[2] * 60 + (int) $matches[3]) * 1000
-                + (int) $matches[4];
-        }
-
-        if (preg_match('/^(\d+)[,.](\d+)$/', $value, $matches)) {
-            return ((int) $matches[1] * 1000) + (int) str_pad(substr($matches[2], 0, 3), 3, '0');
-        }
-
-        return 0;
     }
 
     /**
@@ -268,7 +246,7 @@ class TranscribeVideo implements ShouldQueue
         foreach ($segments as $index => $segment) {
             $lines[] = (string) ($index + 1);
             $lines[] = $this->vttTime($segment['start_ms']).' --> '.$this->vttTime($segment['end_ms']);
-            $lines[] = $segment['text'];
+            $lines[] = htmlspecialchars($segment['text'], ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $lines[] = '';
         }
 
@@ -287,14 +265,9 @@ class TranscribeVideo implements ShouldQueue
         return sprintf('%02d:%02d:%02d.%03d', $hours, $minutes, $seconds, $milliseconds);
     }
 
-    private function subtitlesPath(): string
-    {
-        return dirname($this->video->source_path).'/subtitles.vtt';
-    }
-
     private function storeSubtitles(string $subtitles): void
     {
-        if (! Storage::disk('s3')->put($this->subtitlesPath(), $subtitles, ['ContentType' => 'text/vtt'])) {
+        if (! Storage::disk('s3')->put($this->video->subtitlesPath(), $subtitles, ['ContentType' => 'text/vtt'])) {
             throw new RuntimeException("Unable to store subtitles for video {$this->video->id}.");
         }
     }
