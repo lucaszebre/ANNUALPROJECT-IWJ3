@@ -50,8 +50,10 @@ class VideoPlaylistController extends Controller
         $this->authorizeWatching($video);
         abort_unless($video->transcript_status === TranscriptStatus::Ready, 404);
 
-        $content = Storage::disk('s3')->get($video->subtitlesPath());
-        abort_if($content === null, 404);
+        $storage = Storage::disk('s3');
+        abort_unless($storage->exists($video->subtitlesPath()), 404);
+
+        $content = $storage->get($video->subtitlesPath());
 
         return response($content, 200, [
             'Content-Type' => 'text/vtt',
