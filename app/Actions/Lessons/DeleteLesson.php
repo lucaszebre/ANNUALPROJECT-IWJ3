@@ -19,14 +19,25 @@ class DeleteLesson
         DB::transaction(function () use ($lesson): void {
             $course = Course::query()->whereKey($lesson->course_id)->lockForUpdate()->firstOrFail();
 
+            // Read again under the course lock: a reorder may have moved the lesson since route binding.
+            $fresh = Lesson::query()
+                ->whereKey($lesson->getKey())
+                ->where('course_id', $course->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if ($fresh === null) {
+                return; // already deleted by a concurrent request
+            }
+
             if ($course->status === CourseStatus::Published && $course->lessons()->count() <= 1) {
                 throw ValidationException::withMessages([
                     'lesson' => 'Un cours publié garde au moins une leçon. Repassez-le en brouillon pour supprimer sa dernière leçon.',
                 ]);
             }
 
-            $position = $lesson->position;
-            $lesson->delete();
+            $position = $fresh->position;
+            $fresh->delete();
 
             // One UPDATE; the unique (course_id, position) constraint is only checked at commit.
             Lesson::query()

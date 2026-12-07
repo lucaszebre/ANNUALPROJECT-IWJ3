@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\Lessons\DeleteLesson;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 
 beforeEach(function () {
     $this->organization = Organization::factory()->create();
@@ -106,4 +108,21 @@ it('deletes the last lesson of a draft course', function () {
     $this->actingAs($this->teacher)->delete(route('lessons.destroy', $lesson))->assertSessionHasNoErrors();
 
     expect(Lesson::count())->toBe(0);
+});
+
+it('deletes with the current position when the lesson was moved after it was loaded', function () {
+    [$first, $second, $third] = Lesson::factory()->count(3)->for($this->course)->create();
+    // A reorder moves $third to the front; the loaded $third still says position 3.
+    $this->actingAs($this->teacher)
+        ->put(route('lessons.reorder', $this->course), ['lessons' => [$third->id, $first->id, $second->id]])
+        ->assertSessionHasNoErrors();
+
+    app(CurrentOrganization::class)->within(
+        $this->organization->id,
+        fn () => app(DeleteLesson::class)->handle($third),
+    );
+
+    // With the stale position, nothing would shift and position 1 would stay empty.
+    expect($this->course->lessons()->orderBy('position')->pluck('position', 'id')->all())
+        ->toBe([$first->id => 1, $second->id => 2]);
 });
