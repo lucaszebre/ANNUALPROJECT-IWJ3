@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use RuntimeException;
 use Throwable;
 
@@ -45,7 +46,12 @@ class TranscribeVideo implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [new InOrganization($this->video->organization_id)];
+        return [
+            new InOrganization($this->video->organization_id),
+            (new WithoutOverlapping("transcription:{$this->video->id}"))
+                ->releaseAfter(60)
+                ->expireAfter($this->timeout + 300),
+        ];
     }
 
     public function handle(): void
