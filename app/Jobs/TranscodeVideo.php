@@ -106,6 +106,13 @@ class TranscodeVideo implements ShouldQueue
      */
     public function failed(?Throwable $exception): void
     {
+        // A queue outage after HLS generation must not hide an otherwise playable video.
+        if ($this->video->fresh()->status === VideoStatus::Ready) {
+            report($exception);
+
+            return;
+        }
+
         $this->video->update(['status' => VideoStatus::Failed]);
     }
 
