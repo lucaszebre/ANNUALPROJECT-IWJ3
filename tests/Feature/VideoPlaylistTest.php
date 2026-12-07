@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -139,6 +140,48 @@ it('only serves the configured renditions', function (string $rendition) {
         ->get("/videos/{$this->video->id}/hls/{$rendition}/index.m3u8")
         ->assertNotFound();
 })->with(['1080p', '..', 'source.mp4']);
+
+it('serves WebVTT subtitles to an enrolled student once transcription is ready', function () {
+    $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
+    Storage::disk('s3')->put($this->video->subtitlesPath(), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n");
+
+    $this->actingAs($this->student)
+        ->get(route('videos.subtitles', $this->video))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/vtt')
+        ->assertSee('WEBVTT')
+        ->assertSee('Bonjour');
+});
+
+it('does not serve subtitles before transcription is ready', function () {
+    $this->video->update(['transcript_status' => TranscriptStatus::Processing]);
+    Storage::disk('s3')->put($this->video->subtitlesPath(), "WEBVTT\n");
+
+    $this->actingAs($this->student)
+        ->get(route('videos.subtitles', $this->video))
+        ->assertNotFound();
+});
+
+it('returns 404 when the ready transcript file is missing from storage', function () {
+    $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
+
+    $this->actingAs($this->student)
+        ->get(route('videos.subtitles', $this->video))
+        ->assertNotFound();
+});
+
+it('refuses subtitles to a member who is not enrolled in the course', function () {
+    $other = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($other)->create();
+
+    $this->actingAs($other)
+        ->get(route('videos.subtitles', $this->video))
+        ->assertForbidden();
+});
+
+it('refuses subtitle requests from guests', function () {
+    $this->getJson(route('videos.subtitles', $this->video))->assertUnauthorized();
+});
 
 it('gives a signed URL for the thumbnail', function () {
     expect($this->video->thumbnailUrl())
