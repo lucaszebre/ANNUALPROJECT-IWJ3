@@ -125,13 +125,13 @@ class TranscribeVideo implements ShouldQueue
         $local = "{$workDir}/source.".pathinfo($this->video->source_path, PATHINFO_EXTENSION);
         $input = Storage::disk('s3')->readStream($this->video->source_path);
 
-        if (!is_resource($input)) {
+        if (! is_resource($input)) {
             throw new RuntimeException("Cannot read the source of video {$this->video->id}.");
         }
 
         $output = fopen($local, 'wb');
 
-        if (!is_resource($output)) {
+        if (! is_resource($output)) {
             fclose($input);
 
             throw new RuntimeException("Cannot create a local source file for video {$this->video->id}.");
