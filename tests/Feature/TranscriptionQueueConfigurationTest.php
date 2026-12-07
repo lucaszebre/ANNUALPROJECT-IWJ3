@@ -2,8 +2,8 @@
 
 use App\Jobs\Middleware\InOrganization;
 use App\Jobs\TranscribeVideo;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use App\Models\Video;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 it('runs transcription on its dedicated long queue inside the video organisation', function () {
     $video = Video::factory()->ready()->create();
