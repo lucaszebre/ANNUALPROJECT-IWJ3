@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\JobQueue;
+use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
@@ -55,8 +56,13 @@ class TranscodeVideo implements ShouldQueue
 
     public function handle(): void
     {
-        // At-least-once delivery: a video that is already transcoded is left alone.
+        // A retry may happen after the video became ready but before transcription was queued.
+        // Re-dispatch while the transcript is still pending; the transcription job is idempotent.
         if ($this->video->status === VideoStatus::Ready) {
+            if ($this->video->transcript_status === TranscriptStatus::Pending) {
+                TranscribeVideo::dispatch($this->video);
+            }
+
             return;
         }
 
