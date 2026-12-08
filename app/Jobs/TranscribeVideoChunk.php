@@ -149,11 +149,18 @@ class TranscribeVideoChunk implements ShouldQueue
                     }
 
                     $video->update(['transcript_status' => TranscriptStatus::Ready]);
-                    $paths = DB::table('video_transcription_chunks')->where('video_id', $video->id)->pluck('storage_path');
-                    foreach ($paths as $path) {
-                        Storage::disk('s3')->delete($path);
-                    }
+                    $paths = DB::table('video_transcription_chunks')
+                        ->where('video_id', $video->id)
+                        ->pluck('storage_path')
+                        ->all();
+
                     DB::table('video_transcription_chunks')->where('video_id', $video->id)->delete();
+
+                    DB::afterCommit(function () use ($paths): void {
+                        foreach ($paths as $path) {
+                            Storage::disk('s3')->delete($path);
+                        }
+                    });
 
                     $duration = (int) ($video->duration_seconds ?? 0);
                     Log::info('video transcription completed', [
@@ -191,6 +198,7 @@ class TranscribeVideoChunk implements ShouldQueue
         $milliseconds %= 60000;
         $seconds = intdiv($milliseconds, 1000);
         $milliseconds %= 1000;
+
         return sprintf('%02d:%02d:%02d.%03d', $hours, $minutes, $seconds, $milliseconds);
     }
 }
