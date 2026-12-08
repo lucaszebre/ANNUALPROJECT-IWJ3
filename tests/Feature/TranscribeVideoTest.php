@@ -23,6 +23,14 @@ beforeEach(function () {
 });
 
 it('splits long audio into five-minute chunks and dispatches one job per chunk', function () {
+    $this->video->transcriptSegments()->create([
+        'organization_id' => $this->video->organization_id,
+        'start_ms' => 1000,
+        'end_ms' => 2000,
+        'text' => 'Ancienne transcription',
+        'search_config' => $this->video->language->searchConfig(),
+    ]);
+
     Process::fake(function ($process) {
         $command = $process->command;
 
@@ -48,7 +56,8 @@ it('splits long audio into five-minute chunks and dispatches one job per chunk',
         ->toBe([0, 300000]);
 
     Queue::assertPushed(TranscribeVideoChunk::class, 2);
-    expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Processing);
+    expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Processing)
+        ->and($this->video->fresh()->transcriptSegments()->count())->toBe(0);
 });
 
 it('keeps chunk timestamps absolute and publishes WebVTT only after every chunk succeeds', function () {
@@ -104,7 +113,7 @@ it('keeps chunk timestamps absolute and publishes WebVTT only after every chunk 
     }
 });
 
-it('retries an individual failed chunk without restarting completed chunks', function () {
+it('retries an individual chunk after a Whisper process failure', function () {
     $path = "organizations/org/videos/abc/transcription/{$this->video->id}/chunk.wav";
     Storage::disk('s3')->put($path, 'audio');
     DB::table('video_transcription_chunks')->insert([
@@ -117,23 +126,33 @@ it('retries an individual failed chunk without restarting completed chunks', fun
         'updated_at' => now(),
     ]);
 
-    Process::fake(function ($process) {
+    $attempt = 0;
+    Process::fake(function ($process) use (&$attempt) {
+        $attempt++;
+
+        if ($attempt === 1) {
+            return Process::result('', 'Temporary Whisper failure', 1);
+        }
+
         $command = $process->command;
         $jsonBase = $command[array_search('-of', $command, true) + 1];
         File::put($jsonBase.'.json', json_encode([
             'transcription' => [[
                 'offsets' => ['from' => 0, 'to' => 1000],
-                'text' => 'Réussi',
+                'text' => 'Réussi après une nouvelle tentative',
             ]],
         ]));
 
         return Process::result();
     });
 
-    (new TranscribeVideoChunk($this->video, 0))->handle();
+    expect(fn () => (new TranscribeVideoChunk($this->video, 0))->handle())
+        ->toThrow(ProcessFailedException::class);
+
     (new TranscribeVideoChunk($this->video, 0))->handle();
 
-    expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Ready)
+    expect($attempt)->toBe(2)
+        ->and($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Ready)
         ->and($this->video->fresh()->transcriptSegments()->count())->toBe(1);
 });
 
