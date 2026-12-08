@@ -20,6 +20,7 @@ use App\Models\TranscriptSegment;
 use App\Models\User;
 use App\Models\Video;
 use App\Support\CurrentOrganization;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 
@@ -136,7 +137,16 @@ it('runs the video jobs in the organisation of their video', function (string $j
     $lesson = Lesson::factory()->for($this->courseB)->create();
     $video = Video::factory()->for($lesson)->create(['organization_id' => $this->orgB->id]);
 
-    expect((new $job($video))->middleware())->toEqual([new InOrganization($this->orgB->id)]);
+    $middleware = (new $job($video))->middleware();
+
+    expect($middleware[0])->toEqual(new InOrganization($this->orgB->id));
+
+    if ($job === TranscribeVideo::class) {
+        expect($middleware)->toHaveCount(2)
+            ->and($middleware[1])->toBeInstanceOf(WithoutOverlapping::class);
+    } else {
+        expect($middleware)->toHaveCount(1);
+    }
 })->with([TranscodeVideo::class, TranscribeVideo::class]);
 
 it('fills the organisation of new rows and refuses another one', function () {

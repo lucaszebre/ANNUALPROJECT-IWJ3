@@ -165,7 +165,7 @@ it('serves WebVTT subtitles to an enrolled student once transcription is ready',
     $this->actingAs($this->student)
         ->get(route('videos.subtitles', $this->video))
         ->assertOk()
-        ->assertHeader('Content-Type', 'text/vtt')
+        ->assertHeader('Content-Type', 'text/vtt; charset=utf-8')
         ->assertSee('WEBVTT')
         ->assertSee('Bonjour');
 });

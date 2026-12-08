@@ -18,6 +18,7 @@ beforeEach(function () {
     $this->video = Video::factory()->ready()->create([
         'source_path' => 'organizations/org/videos/abc/source.mp4',
         'language' => 'fr',
+        'duration_seconds' => 300,
     ]);
     Storage::disk('s3')->put($this->video->source_path, 'source-bytes');
 });
@@ -44,7 +45,7 @@ it('extracts audio, transcribes it and stores segments and WebVTT', function () 
                     'text' => 'Première phrase',
                 ],
                 [
-                    'timestamps' => ['from' => '00:00:03,500', 'to' => '00:00:05,000'],
+                    'offsets' => ['from' => 3500, 'to' => 5000],
                     'text' => 'Deuxième phrase',
                 ],
             ],
@@ -121,13 +122,26 @@ it('leaves an already transcribed video alone', function () {
     Process::assertNothingRan();
 });
 
+it('rejects videos longer than the supported duration without running external processes', function () {
+    $this->video->update(['duration_seconds' => 301]);
+    Process::fake();
+
+    (new TranscribeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Failed);
+    Process::assertNothingRan();
+});
+
 it('marks the video failed when transcription gives up', function () {
     (new TranscribeVideo($this->video))->failed(new RuntimeException('Whisper failed'));
 
     expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Failed);
 });
 
-it('converts standard Whisper segment timestamps from seconds to milliseconds, including videos over one hour', function () {
+it('converts whisper.cpp offsets from milliseconds, including videos over one hour', function () {
+    $this->video->update(['duration_seconds' => 4000]);
+    config(['videos.max_transcription_duration_seconds' => 5000]);
+
     Process::fake(function ($process) {
         $command = $process->command;
 
@@ -143,8 +157,8 @@ it('converts standard Whisper segment timestamps from seconds to milliseconds, i
 
         $jsonBase = $command[array_search('-of', $command, true) + 1];
         File::put($jsonBase.'.json', json_encode([
-            'segments' => [
-                ['start' => 3661.25, 'end' => 3662.5, 'text' => 'Après une heure'],
+            'transcription' => [
+                ['offsets' => ['from' => 3661250, 'to' => 3662500], 'text' => 'Après une heure'],
             ],
         ]));
 
@@ -220,7 +234,10 @@ it('keeps previously saved transcript segments when a new Whisper run fails', fu
 });
 
 it('uses a worker timeout longer than the two transcription stage limits', function () {
-    expect((new TranscribeVideo($this->video))->timeout)->toBe(7200)
-        ->and(config('videos.whisper_timeout_seconds'))->toBeLessThan(3600)
-        ->and(config('queue.connections.database_long.retry_after'))->toBeGreaterThan(7200);
+    $job = new TranscribeVideo($this->video);
+
+    expect($job->timeout)->toBe(3600)
+        ->and(config('videos.audio_extraction_timeout_seconds') + 120 + config('videos.whisper_timeout_seconds'))
+        ->toBeLessThanOrEqual($job->timeout - 180)
+        ->and(config('queue.connections.database_long.retry_after'))->toBeGreaterThan($job->timeout);
 });

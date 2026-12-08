@@ -51,9 +51,12 @@ return [
     */
     'whisper_binary' => env('WHISPER_BINARY', '/opt/whisper/bin/whisper-cli'),
     'whisper_model' => env('WHISPER_MODEL', '/opt/whisper/models/ggml-small.bin'),
-    'whisper_threads' => (int) env('WHISPER_THREADS', 4),
-    // Each stage has its own cap; the job timeout must allow both stages plus overhead.
-    'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3300),
+    // Until representative ARM benchmarks exist, reject videos longer than five minutes.
+    'max_transcription_duration_seconds' => 300,
+    'whisper_threads' => (int) env('WHISPER_THREADS', 2),
+    // Audio extraction and Whisper have separate caps; their sum plus setup fits the job timeout.
+    'audio_extraction_timeout_seconds' => 300,
+    'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3000),
 
     /*
     | How long the signed segment and thumbnail URLs given to the player stay valid.

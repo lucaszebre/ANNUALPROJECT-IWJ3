@@ -30,7 +30,18 @@ ou de production.
 Les deux transcriptions ont produit 7 segments chacune. La moyenne indique environ
 5 h 38 min de traitement par heure de vidéo sur cette machine. Elle ne doit pas être
 extrapolée comme une garantie : les échantillons courts ne représentent pas les
-variations de débit, de contenu ou de charge sur une longue vidéo.
+variations de débit, de contenu ou de charge sur une longue vidéo. Le benchmark a été
+fait avec 4 threads sur x86 ; la production est un VPS ARM 4 vCPU et le worker utilise
+2 threads avec une limite CPU de 2.0. Ces chiffres ne prédisent donc pas les performances
+sur le VPS.
+
+## Limite actuellement prise en charge
+
+La transcription automatique est limitée à **5 minutes par vidéo**. Au-delà, le statut
+passe immédiatement à `Failed` : aucun job Whisper n'est lancé. Cette limite est
+volontairement prudente en attendant une mesure sur le VPS ARM ; elle devra être revue
+à partir de mesures répétées sur des vidéos représentatives avant d'être augmentée.
+Le worker utilise 2 threads et est limité à 2 CPU en production.
 
 ## Procédure de mesure sur le VPS
 

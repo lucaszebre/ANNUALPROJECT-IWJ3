@@ -38,7 +38,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
         Route::get('/videos/{video}/subtitles.vtt', [VideoPlaylistController::class, 'subtitles'])
-            ->name('videos.subtitles');
+            ->whereUuid('video')->name('videos.subtitles');
 
         Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
         Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');

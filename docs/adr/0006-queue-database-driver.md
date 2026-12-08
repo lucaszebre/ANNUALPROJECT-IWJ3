@@ -19,12 +19,12 @@ We choose **option 2**. `retry_after` is a property of the queue *connection*, n
 | Job type                      | Queue           | Connection      | Worker container      | Worker `--timeout` | Connection `retry_after` |
 |-------------------------------|-----------------|-----------------|-----------------------|--------------------|--------------------------|
 | Default (mail, notifications) | `default`       | `database`      | `queue-default`       | 60                 | 90                       |
-| Transcoding (ffmpeg)          | `transcoding`   | `database_long` | `queue-transcoding`   | [T1]               | [T1 + margin]            |
-| Transcription (Whisper)       | `transcription` | `database_long` | `queue-transcription` | [T2]               | [T2 + margin]            |
+| Transcoding (ffmpeg)          | `transcoding`   | `database_long` | `queue-transcoding`   | 3600               | 3900                      |
+| Transcription (Whisper)       | `transcription` | `database_long` | `queue-transcription` | 3600               | 3900                      |
 | Sandbox                       | `sandbox`       | `database`      | `queue-sandbox`       | [T3]               | 90                       |
 
 Rules:
-- `retry_after` **must be longer than the slowest job of that connection**, and the worker `--timeout` (or the job's `$timeout`) must be a few seconds shorter than `retry_after`. Otherwise a long ffmpeg/Whisper job is started a second time while the first is still running. Measure [T1], [T2] on representative videos and add a margin (for example 10-20%).
+- `retry_after` **must be longer than the slowest job of that connection**, and the worker `--timeout` (or the job's `$timeout`) must be a few seconds shorter than `retry_after`. Otherwise a long ffmpeg/Whisper job is started a second time while the first is still running. The 3600-second job/worker timeout and 3900-second retry window leave a 300-second margin. Transcription is capped at five minutes pending representative production ARM benchmarks; audio extraction is capped at 300 seconds and Whisper at 3000 seconds.
 - Each worker container runs one worker for one queue (`php artisan queue:work database_long --queue=transcoding --timeout=[T1] --tries=2`), so CPU-heavy jobs never compete inside a container and each can be restarted, limited (CPU/memory) and scaled independently.
 - Jobs declare their own `$connection`, `$queue`, `$timeout` and `$tries`, and must be **idempotent** (at-least-once delivery), with a `failed()` handler that marks the video/transcript as failed.
 - The `pcntl` PHP extension is required for timeouts (it is in the image).
@@ -32,4 +32,4 @@ Rules:
 ## Consequences
 - **Positive:** no extra service, correct retry behaviour per job type, isolation of heavy jobs, simple to reason about in a defense.
 - **Negative / trade-offs:** more containers (4 workers) and more configuration; the `database` driver is polling-based and adds write load on PostgreSQL; no Horizon dashboard.
-- **Impact:** `config/queue.php` gets the `database_long` connection; `compose.yml` defines one worker service per queue (YAML anchor for the shared part); transcoding and transcription depend on CPU limits to be set at deployment. Moving to Redis later means changing the connections and adding a service (new ADR).
+- **Impact:** `config/queue.php` gets the `database_long` connection; `compose.yml` defines one worker service per queue (YAML anchor for the shared part); transcoding and transcription depend on CPU limits to be set at deployment; production transcription is limited to 2 CPUs and defaults to 2 Whisper threads. Moving to Redis later means changing the connections and adding a service (new ADR).

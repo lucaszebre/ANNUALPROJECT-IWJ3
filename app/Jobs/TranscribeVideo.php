@@ -50,7 +50,7 @@ class TranscribeVideo implements ShouldQueue
             new InOrganization($this->video->organization_id),
             (new WithoutOverlapping("transcription:{$this->video->id}"))
                 ->releaseAfter(60)
-                ->expireAfter($this->timeout + 600),
+                ->expireAfter($this->timeout + 300),
         ];
     }
 
@@ -179,7 +179,7 @@ class TranscribeVideo implements ShouldQueue
 
     private function extractAudio(string $source, string $audio): void
     {
-        Process::timeout((int) config('videos.whisper_timeout_seconds'))->run([
+        Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
             'ffmpeg', '-y', '-v', 'error', '-i', $source,
             '-vn', '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000', $audio,
         ])->throw();
