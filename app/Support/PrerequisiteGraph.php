@@ -30,9 +30,7 @@ final class PrerequisiteGraph
         $prerequisiteIds = array_values(array_unique($prerequisiteIds));
 
         DB::transaction(function () use ($lesson, $prerequisiteIds, $errorKey): void {
-            // Two teachers could otherwise each save half of a cycle (A → B and B → A) at the same
-            // time, both checks passing: every change to a course's graph waits for this lock.
-            Course::query()->whereKey($lesson->course_id)->lockForUpdate()->first();
+            $this->lockCourse($lesson);
 
             if (in_array($lesson->id, $prerequisiteIds, true)) {
                 throw ValidationException::withMessages([$errorKey => __('A lesson cannot require itself.')]);
@@ -66,10 +64,17 @@ final class PrerequisiteGraph
      */
     public function add(Lesson $lesson, Lesson $prerequisite, string $errorKey = 'prerequisite_id'): void
     {
-        /** @var list<string> $current */
-        $current = $lesson->prerequisites()->pluck('lessons.id')->all();
+        DB::transaction(function () use ($lesson, $prerequisite, $errorKey): void {
+            // Read the current prerequisites under the lock: two teachers adding one at the same
+            // time would otherwise start from the same list, and the second save would drop the
+            // first addition. sync() takes the lock again, which this transaction already holds.
+            $this->lockCourse($lesson);
 
-        $this->sync($lesson, [...$current, $prerequisite->id], $errorKey);
+            /** @var list<string> $current */
+            $current = $lesson->prerequisites()->pluck('lessons.id')->all();
+
+            $this->sync($lesson, [...$current, $prerequisite->id], $errorKey);
+        });
     }
 
     /**
@@ -121,6 +126,16 @@ final class PrerequisiteGraph
         }
 
         return $locked;
+    }
+
+    /**
+     * Two teachers could otherwise each save half of a cycle (A → B and B → A) at the same time,
+     * both checks passing: every change to a course's graph waits for this lock, until the end of
+     * the transaction.
+     */
+    private function lockCourse(Lesson $lesson): void
+    {
+        Course::query()->whereKey($lesson->course_id)->lockForUpdate()->first();
     }
 
     /**
