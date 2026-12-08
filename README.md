@@ -185,6 +185,10 @@ application).
 - Inside the containers the services are reached by name (`postgres`, `garage`, `mailpit`); these overrides live in `compose.yml`, so `.env` can keep `127.0.0.1` values for tools run on your machine.
 - Production uses the `app` and `web` targets of the `Dockerfile` (code baked in, no bind mounts).
 
+## Operations
+
+Production (https://codecampus.fun) is deployed from `develop` and checked every 5 minutes from outside the VPS; an outage opens an `incident` issue assigned to the team. Deploys, monitoring, incident steps and the presentation freeze: [docs/operations.md](docs/operations.md).
+
 ## Deliverables
 
 - Business document (2 pages): [docs/business-document.pdf](docs/business-document.pdf), source in [docs/business-document.md](docs/business-document.md).
