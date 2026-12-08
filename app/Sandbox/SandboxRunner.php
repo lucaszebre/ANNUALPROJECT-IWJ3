@@ -20,6 +20,9 @@ class SandboxRunner
     /** `docker run` exits with 125 when Docker itself fails, not the program. */
     private const DOCKER_ERROR = 125;
 
+    /** 128 + SIGKILL: run.sh's timeout, or the OOM killer. */
+    private const KILLED = 137;
+
     public function run(CodeLanguage $language, string $code, ?string $stdin, int $timeLimitMs, int $memoryMb): RunResult
     {
         if (strlen($code) > (int) config('sandbox.max_code_bytes')) {
@@ -35,7 +38,7 @@ class SandboxRunner
         // Our own deadline below kills the container first; this only catches a stuck CLI.
         $process = Process::input($stdin ?? '')
             ->timeout(intdiv($deadlineMs, 1000) + 30)
-            ->start($this->command($name, $language, $code, $memoryMb));
+            ->start($this->command($name, $language, $code, $memoryMb, $timeLimitMs));
 
         $stdout = '';
         $stderr = '';
@@ -69,6 +72,14 @@ class SandboxRunner
         $stdout .= $process->latestOutput();
         $stderr .= $process->latestErrorOutput();
 
+        $durationMs = self::elapsedMs($started);
+
+        // run.sh kills the program at the limit (SIGKILL, so 137). An out-of-memory kill is
+        // also 137 but usually comes earlier; either way the test fails, only the label differs.
+        if ($result->exitCode() === self::KILLED && $durationMs >= $timeLimitMs) {
+            $timedOut = true;
+        }
+
         if ($result->exitCode() === self::DOCKER_ERROR && ! $timedOut && ! $truncated) {
             throw new SandboxException('The sandbox could not run the code: '.trim($stderr));
         }
@@ -77,7 +88,7 @@ class SandboxRunner
             stdout: self::clean($stdout, $limit),
             stderr: self::clean($stderr, $limit),
             exitCode: $result->exitCode(),
-            durationMs: self::elapsedMs($started),
+            durationMs: $durationMs,
             timedOut: $timedOut,
             outputTruncated: $truncated,
         );
@@ -86,7 +97,7 @@ class SandboxRunner
     /**
      * @return list<string>
      */
-    private function command(string $name, CodeLanguage $language, string $code, int $memoryMb): array
+    private function command(string $name, CodeLanguage $language, string $code, int $memoryMb, int $timeLimitMs): array
     {
         $tmpfsMb = (int) config('sandbox.tmpfs_size_mb');
 
@@ -105,6 +116,7 @@ class SandboxRunner
             '--ulimit', 'fsize='.($tmpfsMb * 1024 * 1024),
             '--cap-drop', 'ALL',
             '--security-opt', 'no-new-privileges',
+            '--init',
         ];
 
         // The CLI reads the profile file itself and sends it to the daemon.
@@ -118,6 +130,7 @@ class SandboxRunner
 
         array_push($command,
             '--env', 'SANDBOX_CODE='.base64_encode($code),
+            '--env', 'SANDBOX_TIMEOUT='.sprintf('%.3F', $timeLimitMs / 1000),
             config("sandbox.images.{$language->value}"),
         );
 

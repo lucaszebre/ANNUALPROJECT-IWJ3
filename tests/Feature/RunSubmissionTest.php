@@ -2,11 +2,13 @@
 
 use App\Enums\CodeLanguage;
 use App\Enums\SubmissionStatus;
+use App\Jobs\Middleware\InOrganization;
 use App\Jobs\RunSubmission;
 use App\Models\Exercise;
 use App\Models\ExerciseTest;
 use App\Models\Submission;
 use App\Sandbox\SandboxException;
+use App\Support\CurrentOrganization;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 
@@ -63,8 +65,10 @@ it('runs every test in a locked-down container', function () {
 
         return collect([
             '--network none', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges',
-            '--user 65534:65534', '--memory 128m', '--memory-swap 128m', '--pids-limit', '--pull never', '--rm',
-        ])->every(fn (string $flag) => str_contains($command, $flag));
+            '--user 65534:65534', '--memory 128m', '--memory-swap 128m', '--pids-limit 64', '--pull never', '--rm',
+            '--init', 'SANDBOX_TIMEOUT=2.000',
+        ])->every(fn (string $flag) => str_contains($command, $flag))
+            && str_contains($command, '/tmp:rw,noexec,nosuid,nodev');
     });
 });
 
@@ -155,4 +159,55 @@ it('stores outputs PostgreSQL accepts', function () {
     RunSubmission::dispatchSync($submission);
 
     expect(mb_check_encoding($submission->results()->sole()->actual_stdout, 'UTF-8'))->toBeTrue();
+});
+
+it('does not overwrite a graded submission when the job fails late', function () {
+    $submission = sandboxSubmission(tests: 1);
+    $submission->update(['status' => SubmissionStatus::Passed]);
+
+    (new RunSubmission($submission))->failed(new RuntimeException('redelivered'));
+
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Passed);
+});
+
+it('marks a program killed at its limit inside the container as timed out', function () {
+    fakeDockerRuns([Process::result('', '', 137)]);
+    $submission = sandboxSubmission(tests: 1, exercise: ['time_limit_ms' => 0]);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($submission->results()->sole()->timed_out)->toBeTrue();
+});
+
+it('does not start tests that cannot fit in the job time', function () {
+    Process::fake();
+    $submission = sandboxSubmission(tests: 2, exercise: ['time_limit_ms' => 80_000]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
+        ->and($submission->results()->where('timed_out', true)->count())->toBe(2);
+});
+
+it('runs in the organisation of its submission', function () {
+    $submission = sandboxSubmission();
+
+    expect((new RunSubmission($submission))->middleware())
+        ->toEqual([new InOrganization($submission->organization_id)]);
+});
+
+it('grades the submission inside its organisation', function () {
+    $seen = null;
+    Process::fake(function (PendingProcess $process) use (&$seen) {
+        $seen = app(CurrentOrganization::class)->id();
+
+        return Process::result("1\n");
+    });
+    $submission = sandboxSubmission(tests: 1);
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($seen)->toBe($submission->organization_id)
+        ->and(app(CurrentOrganization::class)->id())->toBeNull();
 });

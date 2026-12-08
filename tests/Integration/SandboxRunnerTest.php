@@ -3,6 +3,7 @@
 use App\Enums\CodeLanguage;
 use App\Sandbox\RunResult;
 use App\Sandbox\SandboxRunner;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -13,7 +14,7 @@ function sandboxUnavailable(string $image): ?string
 {
     $probe = Process::timeout(60)->run([
         config('sandbox.docker_binary'), 'run', '--rm', '--pull', 'never', '--network', 'none',
-        '--env', 'SANDBOX_CODE=', $image,
+        '--env', 'SANDBOX_CODE=', '--env', 'SANDBOX_TIMEOUT=5', $image,
     ]);
 
     return $probe->successful() ? null : "Cannot run {$image}: ".trim($probe->errorOutput());
@@ -28,6 +29,11 @@ beforeEach(function () {
 function runPython(string $code, ?string $stdin = null, int $timeLimitMs = 2000, int $memoryMb = 64): RunResult
 {
     return app(SandboxRunner::class)->run(CodeLanguage::Python, $code, $stdin, $timeLimitMs, $memoryMb);
+}
+
+function leftoverSandboxes(): string
+{
+    return trim(Process::run([config('sandbox.docker_binary'), 'ps', '-aq', '--filter', 'label=elearning.sandbox=1'])->output());
 }
 
 it('runs a program with the test input', function () {
@@ -45,7 +51,8 @@ it('kills an infinite loop', function () {
     $run = runPython('while True: pass', timeLimitMs: 1000);
 
     expect($run->timedOut)->toBeTrue()
-        ->and($run->durationMs)->toBeLessThan(1000 + config('sandbox.startup_grace_ms') + 2000);
+        ->and($run->durationMs)->toBeLessThan(1000 + config('sandbox.startup_grace_ms') + 2000)
+        ->and(leftoverSandboxes())->toBe('');
 });
 
 it('contains a fork bomb', function () {
@@ -116,3 +123,25 @@ it('runs JavaScript', function () {
 
     expect($run->stdout)->toBe("42\n");
 });
+
+it('does not mistake a program exiting with 125 for a Docker failure', function () {
+    $run = runPython('import sys; sys.exit(125)');
+
+    expect($run->succeeded())->toBeFalse()
+        ->and($run->exitCode)->toBe(1);
+});
+
+it('stops by itself when the worker dies before it can kill it', function () {
+    // Start a run whose CLI gets killed after 1 s, as if the worker were SIGKILLed: no `docker kill`.
+    Process::timeout(1)->input('')->run([
+        config('sandbox.docker_binary'), 'run', '--rm', '-i', '--init', '--pull', 'never', '--network', 'none',
+        '--label', 'elearning.sandbox=1',
+        '--env', 'SANDBOX_CODE='.base64_encode('while True: pass'),
+        '--env', 'SANDBOX_TIMEOUT=2',
+        config('sandbox.images.python'),
+    ]);
+})->throws(ProcessTimedOutException::class)
+    ->after(function () {
+        sleep(4); // limit 2 s + margin for the daemon to remove it
+        expect(leftoverSandboxes())->toBe('');
+    });
