@@ -36,6 +36,7 @@ class Video extends Model
         return $this->belongsTo(Lesson::class);
     }
 
+    /** @return HasMany<TranscriptSegment, $this> */
     public function transcriptSegments(): HasMany
     {
         return $this->hasMany(TranscriptSegment::class)->orderBy('start_ms');
