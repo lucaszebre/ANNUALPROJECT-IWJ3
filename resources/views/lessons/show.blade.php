@@ -21,7 +21,13 @@
                 <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
                         <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
-                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon"></video>
+                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
+                                @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                    <track kind="subtitles" label="Sous-titres"
+                                        src="{{ route('videos.subtitles', $lesson->video) }}"
+                                        srclang="{{ $lesson->video->language->value }}">
+                                @endif
+                            </video>
                             <div
                                 class="absolute bottom-16 right-3"
                                 x-show="!nativePlayback"

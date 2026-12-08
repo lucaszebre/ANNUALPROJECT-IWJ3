@@ -13,13 +13,6 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
-            // Prefer the browser's native HLS implementation (notably Safari/iOS).
-            // It must not depend on loading the JavaScript player first.
-            if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                this.useNative(video, source);
-                return;
-            }
-
             try {
                 const { default: Hls } = await import('hls.js');
 
