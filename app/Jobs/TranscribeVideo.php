@@ -50,7 +50,7 @@ class TranscribeVideo implements ShouldQueue
             new InOrganization($this->video->organization_id),
             (new WithoutOverlapping("transcription:{$this->video->id}"))
                 ->releaseAfter(60)
-                ->expireAfter($this->timeout + 300),
+                ->expireAfter($this->timeout + 100),
         ];
     }
 
