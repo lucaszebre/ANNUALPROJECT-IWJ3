@@ -6,9 +6,9 @@ use App\Enums\JobQueue;
 use App\Enums\TranscriptStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
+use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -17,22 +17,14 @@ use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
-/** Transcribes a ready video with whisper.cpp. */
+/** Prepares audio and fans a video out into independently retryable Whisper chunks. */
 class TranscribeVideo implements ShouldQueue
 {
     use Queueable;
 
     public int $tries = 2;
-
-    /** Seconds to wait before the retry. */
     public int $backoff = 60;
-
-    /**
-     * Covers download/probing plus the two independently bounded FFmpeg and Whisper stages.
-     * Keep in sync with the worker timeout and database_long.retry_after.
-     */
     public int $timeout = 3600;
-
     public bool $failOnTimeout = true;
 
     public function __construct(public Video $video)
@@ -41,36 +33,21 @@ class TranscribeVideo implements ShouldQueue
         $this->onQueue(JobQueue::Transcription->value);
     }
 
-    /**
-     * @return list<object>
-     */
+    /** @return list<object> */
     public function middleware(): array
     {
         return [
             new InOrganization($this->video->organization_id),
-            (new WithoutOverlapping("transcription:{$this->video->id}"))
-                ->releaseAfter(60)
-                ->expireAfter($this->timeout + 100),
+            (new \Illuminate\Queue\Middleware\WithoutOverlapping("transcription:{$this->video->id}"))
+                ->releaseAfter(60)->expireAfter($this->timeout + 100),
         ];
     }
 
     public function handle(): void
     {
+        $this->video->refresh();
+
         if ($this->video->transcript_status === TranscriptStatus::Ready) {
-            return;
-        }
-
-        $duration = (int) ($this->video->duration_seconds ?? 0);
-        $maximumDuration = (int) config('videos.max_transcription_duration_seconds');
-
-        if ($duration <= 0 || $duration > $maximumDuration) {
-            Log::warning('video exceeds the supported transcription duration', [
-                'video_id' => $this->video->id,
-                'video_seconds' => $duration,
-                'maximum_video_seconds' => $maximumDuration,
-            ]);
-            $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
-
             return;
         }
 
@@ -84,42 +61,74 @@ class TranscribeVideo implements ShouldQueue
             $source = $this->download($workDir);
 
             if (! $this->hasAudio($source)) {
+                $this->video->transcriptSegments()->delete();
                 $this->storeSubtitles("WEBVTT\n\n");
-                DB::transaction(function (): void {
-                    $this->video->transcriptSegments()->delete();
-                    $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
-                });
+                $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
                 $this->logBenchmark($startedAt);
 
                 return;
             }
 
             $audio = "{$workDir}/audio.wav";
-            $this->extractAudio($source, $audio);
+            Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
+                'ffmpeg', '-y', '-v', 'error', '-i', $source, '-vn',
+                '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000', $audio,
+            ])->throw();
 
-            $jsonBase = "{$workDir}/transcript";
-            $this->transcribe($audio, $jsonBase);
-            $segments = $this->segments("{$jsonBase}.json");
+            $chunkDir = "{$workDir}/chunks";
+            File::ensureDirectoryExists($chunkDir);
+            $pattern = "{$chunkDir}/chunk_%05d.wav";
+            Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
+                'ffmpeg', '-y', '-v', 'error', '-i', $audio, '-f', 'segment',
+                '-segment_time', (string) config('videos.transcription_chunk_seconds'),
+                '-reset_timestamps', '1', '-c:a', 'pcm_s16le', $pattern,
+            ])->throw();
 
-            $subtitles = $this->webVtt($segments);
-            $this->storeSubtitles($subtitles);
+            $chunks = File::files($chunkDir);
+            if ($chunks === []) {
+                throw new RuntimeException("Audio chunking produced no chunks for video {$this->video->id}.");
+            }
 
-            DB::transaction(function () use ($segments): void {
-                $this->video->transcriptSegments()->delete();
+            $disk = Storage::disk('s3');
+            $prefix = dirname($this->video->source_path).'/transcription/'.(string) $this->video->id;
+            DB::transaction(function () use ($chunks, $disk, $prefix): void {
+                DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->delete();
 
-                foreach ($segments as $segment) {
-                    $this->video->transcriptSegments()->create([
-                        'organization_id' => $this->video->organization_id,
-                        'start_ms' => $segment['start_ms'],
-                        'end_ms' => $segment['end_ms'],
-                        'text' => $segment['text'],
-                        'search_config' => $this->video->language->searchConfig(),
+                foreach ($chunks as $index => $file) {
+                    $path = "{$prefix}/chunk_".str_pad((string) $index, 5, '0', STR_PAD_LEFT).'.wav';
+                    $stream = fopen($file->getPathname(), 'rb');
+                    try {
+                        if (! $disk->writeStream($path, $stream, ['ContentType' => 'audio/wav'])) {
+                            throw new RuntimeException("Unable to store transcription chunk {$path}.");
+                        }
+                    } finally {
+                        if (is_resource($stream)) {
+                            fclose($stream);
+                        }
+                    }
+
+                    DB::table('video_transcription_chunks')->insert([
+                        'video_id' => $this->video->id,
+                        'chunk_index' => $index,
+                        'start_ms' => $index * (int) config('videos.transcription_chunk_seconds') * 1000,
+                        'storage_path' => $path,
+                        'status' => 'pending',
+                        'created_at' => now(),
+                        'updated_at' => now(),
                     ]);
                 }
-
-                $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
             });
-            $this->logBenchmark($startedAt);
+
+            foreach ($chunks as $index => $_file) {
+                TranscribeVideoChunk::dispatch($this->video, $index);
+            }
+
+            Log::info('video transcription chunks queued', [
+                'video_id' => $this->video->id,
+                'chunk_count' => count($chunks),
+                'chunk_seconds' => config('videos.transcription_chunk_seconds'),
+                'preparation_seconds' => round((hrtime(true) - $startedAt) / 1_000_000_000, 3),
+            ]);
         } finally {
             File::deleteDirectory($workDir);
         }
@@ -127,32 +136,26 @@ class TranscribeVideo implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        Log::error('video transcription failed permanently', [
+        Log::error('video transcription preparation failed permanently', [
             'video_id' => $this->video->id,
             'exception' => $exception?->getMessage(),
         ]);
-
-        File::deleteDirectory(storage_path("app/transcription/{$this->video->id}"));
         $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
+        $this->cleanupChunks();
     }
 
     private function download(string $workDir): string
     {
         $local = "{$workDir}/source.".pathinfo($this->video->source_path, PATHINFO_EXTENSION);
         $input = Storage::disk('s3')->readStream($this->video->source_path);
-
         if (! is_resource($input)) {
             throw new RuntimeException("Cannot read the source of video {$this->video->id}.");
         }
-
         $output = fopen($local, 'wb');
-
         if (! is_resource($output)) {
             fclose($input);
-
             throw new RuntimeException("Cannot create a local source file for video {$this->video->id}.");
         }
-
         try {
             if (stream_copy_to_stream($input, $output) === false) {
                 throw new RuntimeException("Cannot download the source of video {$this->video->id}.");
@@ -161,108 +164,17 @@ class TranscribeVideo implements ShouldQueue
             fclose($input);
             fclose($output);
         }
-
         return $local;
     }
 
     private function hasAudio(string $source): bool
     {
         $result = Process::timeout(120)->run([
-            'ffprobe', '-v', 'error', '-select_streams', 'a',
-            '-show_entries', 'stream=index', '-of', 'json', $source,
+            'ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries',
+            'stream=index', '-of', 'json', $source,
         ])->throw();
-
         $data = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
-
         return count($data['streams'] ?? []) > 0;
-    }
-
-    private function extractAudio(string $source, string $audio): void
-    {
-        Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
-            'ffmpeg', '-y', '-v', 'error', '-i', $source,
-            '-vn', '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000', $audio,
-        ])->throw();
-    }
-
-    private function transcribe(string $audio, string $jsonBase): void
-    {
-        Process::timeout((int) config('videos.whisper_timeout_seconds'))->run([
-            (string) config('videos.whisper_binary'),
-            '-m', (string) config('videos.whisper_model'),
-            '-f', $audio,
-            '-l', $this->video->language->value,
-            '-t', (string) config('videos.whisper_threads'),
-            '-oj',
-            '-of', $jsonBase,
-        ])->throw();
-
-        if (! File::exists("{$jsonBase}.json")) {
-            throw new RuntimeException("Whisper did not create a JSON transcript for video {$this->video->id}.");
-        }
-    }
-
-    /**
-     * @return list<array{start_ms: int, end_ms: int, text: string}>
-     */
-    private function segments(string $jsonPath): array
-    {
-        $data = json_decode(File::get($jsonPath), true, flags: JSON_THROW_ON_ERROR);
-
-        if (! is_array($data) || ! is_array($data['transcription'] ?? null)) {
-            throw new RuntimeException("Whisper returned an invalid transcript structure for video {$this->video->id}.");
-        }
-
-        $segments = [];
-
-        foreach ($data['transcription'] as $item) {
-            if (! is_array($item) || ! is_array($item['offsets'] ?? null)) {
-                continue;
-            }
-
-            $start = max(0, (int) ($item['offsets']['from'] ?? 0));
-            $end = max($start, (int) ($item['offsets']['to'] ?? $start));
-            $text = trim((string) ($item['text'] ?? ''));
-
-            if ($text !== '') {
-                $segments[] = [
-                    'start_ms' => $start,
-                    'end_ms' => $end,
-                    'text' => $text,
-                ];
-            }
-        }
-
-        return $segments;
-    }
-
-    /**
-     * @param  list<array{start_ms: int, end_ms: int, text: string}>  $segments
-     */
-    private function webVtt(array $segments): string
-    {
-        $lines = ['WEBVTT', ''];
-
-        foreach ($segments as $index => $segment) {
-            $lines[] = (string) ($index + 1);
-            $lines[] = $this->vttTime($segment['start_ms']).' --> '.$this->vttTime($segment['end_ms']);
-            $lines[] = htmlspecialchars($segment['text'], ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $lines[] = '';
-        }
-
-        return implode("\n", $lines);
-    }
-
-    private function vttTime(int $milliseconds): string
-    {
-        $hours = intdiv($milliseconds, 3600000);
-        $milliseconds %= 3600000;
-        $minutes = intdiv($milliseconds, 60000);
-        $milliseconds %= 60000;
-        $seconds = intdiv($milliseconds, 1000);
-        $milliseconds %= 1000;
-
-        return sprintf('%02d:%02d:%02d.%03d', $hours, $minutes, $seconds, $milliseconds);
     }
 
     private function storeSubtitles(string $subtitles): void
@@ -272,16 +184,22 @@ class TranscribeVideo implements ShouldQueue
         }
     }
 
+    private function cleanupChunks(): void
+    {
+        $paths = DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->pluck('storage_path');
+        foreach ($paths as $path) {
+            Storage::disk('s3')->delete($path);
+        }
+        DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->delete();
+    }
+
     private function logBenchmark(int $startedAt): void
     {
-        $elapsedSeconds = (hrtime(true) - $startedAt) / 1_000_000_000;
-        $videoSeconds = (int) ($this->video->duration_seconds ?? 0);
-
-        Log::info('video transcription benchmark', [
+        $elapsed = (hrtime(true) - $startedAt) / 1_000_000_000;
+        Log::info('video transcription preparation benchmark', [
             'video_id' => $this->video->id,
-            'video_seconds' => $videoSeconds,
-            'transcription_seconds' => round($elapsedSeconds, 3),
-            'ratio' => $videoSeconds > 0 ? round($elapsedSeconds / $videoSeconds, 3) : null,
+            'video_seconds' => (int) ($this->video->duration_seconds ?? 0),
+            'preparation_seconds' => round($elapsed, 3),
         ]);
     }
 }

@@ -35,13 +35,17 @@ fait avec 4 threads sur x86 ; la production est un VPS ARM 4 vCPU et le worker u
 2 threads avec une limite CPU de 2.0. Ces chiffres ne prédisent donc pas les performances
 sur le VPS.
 
-## Limite actuellement prise en charge
+## Traitement des vidéos longues
 
-La transcription automatique est limitée à **5 minutes par vidéo**. Au-delà, le statut
-passe immédiatement à `Failed` : aucun job Whisper n'est lancé. Cette limite est
-volontairement prudente en attendant une mesure sur le VPS ARM ; elle devra être revue
-à partir de mesures répétées sur des vidéos représentatives avant d'être augmentée.
-Le worker utilise 2 threads et est limité à 2 CPU en production.
+Il n'y a pas de durée maximale imposée par la transcription. L'audio est découpé
+techniquement en morceaux indépendants de **5 minutes**. Chaque morceau dispose de
+son propre job, timeout et tentatives : un échec ne relance pas les morceaux déjà
+terminés. Les timestamps locaux de Whisper sont décalés de la position réelle du
+morceau dans la vidéo. Le WebVTT final n'est publié qu'après la réussite de tous les
+morceaux. Le worker utilise 2 threads et est limité à 2 CPU en production.
+
+La durée totale reste naturellement soumise à l'espace disque disponible, à la durée
+de vie des workers, à la disponibilité du stockage et au temps global de traitement.
 
 ## Procédure de mesure sur le VPS
 
