@@ -60,7 +60,13 @@ main() {
     #    that the app-prod tag now points to a new image, and would leave them on the old code.
     $compose up -d --no-deps --force-recreate queue queue-transcoding queue-transcription scheduler
 
-    # 5. Caddy is only started if missing, then reloaded: never restarted.
+    # 5. Nightly database backups (docs/backups.md). The directory is created here so the dumps
+    #    belong to the deploy user, not root.
+    #    A backup problem must not stop the deploy halfway: Caddy is reloaded below.
+    mkdir -p backups
+    $compose up -d --no-deps backup || echo "WARNING: the backup service did not start" >&2
+
+    # 6. Caddy is only started if missing, then reloaded: never restarted.
     $compose up -d --no-deps --remove-orphans web
     $compose exec -T web caddy reload --config /etc/caddy/Caddyfile.prod --adapter caddyfile
 
