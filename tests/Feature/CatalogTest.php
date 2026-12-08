@@ -167,10 +167,27 @@ it('shows a student their progress, the completed, current and locked lessons', 
 
 it('sends a student to the current lesson from "Commencer"', function () {
     $course = publishedCourse();
+    $lesson = Lesson::factory()->for($course)->create(['position' => 1]);
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $course->students()->attach($student);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('courses.start', $course))
+        ->assertRedirect(route('lessons.show', $lesson));
+});
+
+it('keeps a non-enrolled student on the course page when starting', function () {
+    $course = publishedCourse(['title' => 'Cours accessible au catalogue']);
     Lesson::factory()->for($course)->create(['position' => 1]);
     $student = User::factory()->create();
     Membership::factory()->for($this->organization)->for($student)->create();
 
-    $this->actingAs($student)->get(route('courses.start', $course))
-        ->assertRedirect(route('courses.show', $course).'#programme');
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->followingRedirects()
+        ->get(route('courses.start', $course))
+        ->assertOk()
+        ->assertSee('Cours accessible au catalogue');
 });
