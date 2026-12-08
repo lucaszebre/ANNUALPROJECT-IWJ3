@@ -12,6 +12,7 @@ use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Submission;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -40,7 +41,10 @@ beforeEach(function () {
     $this->student = User::factory()->create();
     Membership::factory()->for($this->organization)->for($this->student)->create();
     $course->students()->attach($this->student);
-    $this->actingAs($this->student);
+
+    // Like a real request: the organisation is selected (the policies require it).
+    app(CurrentOrganization::class)->set($this->organization->id);
+    $this->actingAs($this->student)->withSession(['current_organization_id' => $this->organization->id]);
 });
 
 function editor(): Testable
@@ -168,8 +172,11 @@ describe('submitting', function () {
         // One run this month by someone else of the organisation, one last month (not counted).
         Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed]);
         Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed, 'created_at' => now()->subMonth()]);
-        // Another organisation's runs are not counted either.
+        // Another organisation's runs are not counted either (created with no organisation
+        // selected, as the tenancy guard refuses another organisation's rows).
+        app(CurrentOrganization::class)->forget();
         Submission::factory()->create(['status' => SubmissionStatus::Passed]);
+        app(CurrentOrganization::class)->set($this->organization->id);
 
         editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
         Submission::query()->where('user_id', $this->student->id)->update(['status' => SubmissionStatus::Failed]);
