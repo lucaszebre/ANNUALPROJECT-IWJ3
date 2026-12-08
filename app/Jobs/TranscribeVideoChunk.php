@@ -8,6 +8,7 @@ use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -22,8 +23,11 @@ class TranscribeVideoChunk implements ShouldQueue
     use Queueable;
 
     public int $tries = 3;
+
     public int $backoff = 120;
+
     public int $timeout = 3600;
+
     public bool $failOnTimeout = true;
 
     public function __construct(public Video $video, public int $chunkIndex)
@@ -92,7 +96,7 @@ class TranscribeVideoChunk implements ShouldQueue
                 throw new RuntimeException("Whisper returned invalid JSON for chunk {$this->chunkIndex}.");
             }
 
-            DB::transaction(function () use ($data, $chunk): void {
+            DB::transaction(function () use ($data): void {
                 $video = Video::query()->lockForUpdate()->findOrFail($this->video->id);
                 $record = DB::table('video_transcription_chunks')
                     ->where('video_id', $video->id)

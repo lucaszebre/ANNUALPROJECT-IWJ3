@@ -6,9 +6,9 @@ use App\Enums\JobQueue;
 use App\Enums\TranscriptStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
-use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -23,8 +23,11 @@ class TranscribeVideo implements ShouldQueue
     use Queueable;
 
     public int $tries = 2;
+
     public int $backoff = 60;
+
     public int $timeout = 3600;
+
     public bool $failOnTimeout = true;
 
     public function __construct(public Video $video)
@@ -53,6 +56,20 @@ class TranscribeVideo implements ShouldQueue
 
         $startedAt = hrtime(true);
         $this->video->update(['transcript_status' => TranscriptStatus::Processing]);
+
+        $existingChunks = DB::table('video_transcription_chunks')
+            ->where('video_id', $this->video->id)
+            ->orderBy('chunk_index')
+            ->get();
+
+        if ($existingChunks->isNotEmpty()) {
+            foreach ($existingChunks->where('status', 'pending') as $chunk) {
+                TranscribeVideoChunk::dispatch($this->video, (int) $chunk->chunk_index);
+            }
+
+            return;
+        }
+
         $workDir = storage_path("app/transcription/{$this->video->id}");
         File::deleteDirectory($workDir);
         File::ensureDirectoryExists($workDir);
@@ -81,6 +98,7 @@ class TranscribeVideo implements ShouldQueue
             ])->throw();
 
             $chunks = File::files($chunkDir);
+            usort($chunks, fn ($left, $right) => strcmp($left->getFilename(), $right->getFilename()));
             if ($chunks === []) {
                 throw new RuntimeException("Audio chunking produced no chunks for video {$this->video->id}.");
             }
