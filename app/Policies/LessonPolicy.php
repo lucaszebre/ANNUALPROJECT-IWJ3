@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\CourseStatus;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
@@ -14,21 +13,20 @@ class LessonPolicy
     public function __construct(private PrerequisiteGraph $graph) {}
 
     /**
-     * Whoever edits the course sees all its lessons; students see the lessons of the
-     * published courses they are enrolled in, once their prerequisites are completed.
+     * Whoever can see the course sees its lessons; students only once their prerequisites are
+     * completed. Whoever manages the course sees every lesson, locked or not.
      */
     public function view(User $user, Lesson $lesson): Response
     {
-        /** @var Course $course */
-        $course = $lesson->course;
+        $course = $lesson->course()->first();
+        $courses = app(CoursePolicy::class);
 
-        if ($user->can('update', $course)) {
-            return Response::allow();
+        if (! $course instanceof Course || ! $courses->view($user, $course)) {
+            return Response::deny();
         }
 
-        if ($course->status !== CourseStatus::Published
-            || ! $course->students()->whereKey($user->id)->exists()) {
-            return Response::deny();
+        if ($courses->canManageCourse($user, $course)) {
+            return Response::allow();
         }
 
         $missing = $this->graph->missingFor($user, $lesson);
@@ -40,5 +38,26 @@ class LessonPolicy
         }
 
         return Response::allow();
+    }
+
+    public function create(User $user, Course $course): bool
+    {
+        return app(CoursePolicy::class)->canManageCourse($user, $course);
+    }
+
+    public function update(User $user, Lesson $lesson): bool
+    {
+        $course = $lesson->course()->first();
+
+        return $course instanceof Course
+            && app(CoursePolicy::class)->canManageCourse($user, $course);
+    }
+
+    public function delete(User $user, Lesson $lesson): bool
+    {
+        $course = $lesson->course()->first();
+
+        return $course instanceof Course
+            && app(CoursePolicy::class)->canManageCourse($user, $course);
     }
 }

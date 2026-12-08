@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\CompletionSource;
+use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 use App\Support\PrerequisiteGraph;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -115,6 +117,11 @@ describe('the graph', function () {
 });
 
 describe('unlocking', function () {
+    beforeEach(function () {
+        // The policies only answer inside an organisation (ADR-0011), as on a real request.
+        app(CurrentOrganization::class)->set($this->organization->id);
+    });
+
     it('keeps a lesson locked (403) until every prerequisite is completed', function () {
         $this->graph->sync($this->c, [$this->a->id, $this->b->id]);
 
@@ -157,6 +164,16 @@ describe('unlocking', function () {
         complete(User::factory()->create(), $this->a);
 
         expect(Gate::forUser($this->student)->allows('view', $this->b))->toBeFalse();
+    });
+
+    it('does not let a student comment on a locked lesson', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+
+        expect(Gate::forUser($this->student)->allows('create', [Comment::class, $this->b]))->toBeFalse();
+
+        complete($this->student, $this->a);
+
+        expect(Gate::forUser($this->student)->allows('create', [Comment::class, $this->b]))->toBeTrue();
     });
 
     it('lets the course owner see every lesson, locked or not', function () {

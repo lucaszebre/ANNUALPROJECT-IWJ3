@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CourseController;
+use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\LessonPrerequisiteController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
@@ -27,20 +31,38 @@ Route::middleware('auth')->group(function (): void {
 
         Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
             ->name('lessons.prerequisites.update');
+
+        Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
+            ->name('lessons.video.upload-url');
+        Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
+            ->name('lessons.video.store');
+
+        Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
+            ->name('videos.hls.master');
+        Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
+            ->name('videos.hls.rendition');
+
+        Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
+        Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');
+        Route::delete('/courses/{course}', [CourseController::class, 'destroy'])->whereUuid('course')->name('courses.destroy');
+
+        Route::post('/courses/{course}/publication', [CoursePublicationController::class, 'store'])
+            ->whereUuid('course')->name('courses.publish');
+        Route::delete('/courses/{course}/publication', [CoursePublicationController::class, 'destroy'])
+            ->whereUuid('course')->name('courses.unpublish');
+
+        Route::post('/admin/categories', [CategoryController::class, 'store'])->name('admin.categories.store');
+        Route::put('/admin/categories/{category}', [CategoryController::class, 'update'])
+            ->whereUuid('category')->name('admin.categories.update');
+        Route::delete('/admin/categories/{category}', [CategoryController::class, 'destroy'])
+            ->whereUuid('category')->name('admin.categories.destroy');
     });
 });
 
-Route::middleware('auth')->group(function () {
-    Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
-        ->name('lessons.video.upload-url');
-    Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
-        ->name('lessons.video.store');
-
-    Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
-        ->name('videos.hls.master');
-    Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
-        ->name('videos.hls.rendition');
-});
+Route::get('/catalogue', [CatalogController::class, 'index'])->name('catalog');
+Route::get('/courses/{course}', [CatalogController::class, 'show'])->whereUuid('course')->name('courses.show');
+Route::get('/courses/{course}/start', [CatalogController::class, 'start'])->whereUuid('course')
+    ->middleware('auth')->name('courses.start');
 
 // Local and tests only: the design system, to compare the components with Figma.
 if (app()->environment(['local', 'testing'])) {

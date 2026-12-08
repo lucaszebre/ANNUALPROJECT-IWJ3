@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\JobQueue;
 use App\Enums\VideoStatus;
+use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,6 +43,14 @@ class TranscodeVideo implements ShouldQueue
     {
         $this->onConnection(JobQueue::Transcoding->connection());
         $this->onQueue(JobQueue::Transcoding->value);
+    }
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new InOrganization($this->video->organization_id)];
     }
 
     public function handle(): void
