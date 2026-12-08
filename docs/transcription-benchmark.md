@@ -6,10 +6,9 @@ worker sur la file `transcription`.
 
 ## Méthode et environnement
 
-Le temps est mesuré depuis le début du job jusqu'à la fin de l'écriture des segments
-et du WebVTT. Il couvre donc le téléchargement de la source, ffprobe, l'extraction
-audio, Whisper, la persistance et l'envoi du sous-titre — pas uniquement l'inférence
-du modèle. Le ratio est le temps total du job divisé par la durée vidéo. La projection
+Les chiffres ci-dessous correspondent à l'ancienne exécution monolithique, avant le
+découpage en jobs. Le temps mesuré couvrait le téléchargement, ffprobe, l'extraction
+audio, Whisper, la persistance et l'envoi du sous-titre — pas uniquement l'inférence. Le ratio est le temps total du job divisé par la durée vidéo. La projection
 pour une heure est une normalisation linéaire de ce ratio, pas une mesure sur une
 vidéo d'une heure.
 

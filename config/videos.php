@@ -55,7 +55,7 @@ return [
     'transcription_chunk_seconds' => 300,
     'whisper_threads' => (int) env('WHISPER_THREADS', 2),
     // Audio extraction and Whisper have separate caps; their sum plus setup fits the job timeout.
-    'audio_extraction_timeout_seconds' => 300,
+    'audio_extraction_timeout_seconds' => 3300,
     'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3000),
 
     /*

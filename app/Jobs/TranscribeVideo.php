@@ -69,19 +69,15 @@ class TranscribeVideo implements ShouldQueue
                 return;
             }
 
-            $audio = "{$workDir}/audio.wav";
-            Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
-                'ffmpeg', '-y', '-v', 'error', '-i', $source, '-vn',
-                '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000', $audio,
-            ])->throw();
-
             $chunkDir = "{$workDir}/chunks";
             File::ensureDirectoryExists($chunkDir);
             $pattern = "{$chunkDir}/chunk_%05d.wav";
+            // Extract directly into bounded WAV files; never create a second full-length WAV.
             Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
-                'ffmpeg', '-y', '-v', 'error', '-i', $audio, '-f', 'segment',
-                '-segment_time', (string) config('videos.transcription_chunk_seconds'),
-                '-reset_timestamps', '1', '-c:a', 'pcm_s16le', $pattern,
+                'ffmpeg', '-y', '-v', 'error', '-i', $source, '-vn',
+                '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000',
+                '-f', 'segment', '-segment_time', (string) config('videos.transcription_chunk_seconds'),
+                '-reset_timestamps', '1', $pattern,
             ])->throw();
 
             $chunks = File::files($chunkDir);
