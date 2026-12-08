@@ -118,6 +118,12 @@ it('refuses an empty or too large batch, and a session that is not a uuid', func
     sendPlaybackEvents($this->video, [playbackEvent('play', 0)], 'abc')->assertJsonValidationErrors('playback_session');
 });
 
+it('lets the player send as many events per request as the server accepts', function () {
+    preg_match('/const MAX_EVENTS_PER_REQUEST = (\d+);/', file_get_contents(resource_path('js/playback-tracker.js')), $match);
+
+    expect((int) ($match[1] ?? 0))->toBe(config('videos.playback_events_per_request'));
+});
+
 it('does not record the course owner checking the video', function () {
     $this->actingAs($this->teacher);
 

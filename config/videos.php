@@ -59,6 +59,8 @@ return [
 
     /*
     | Most events the player may send in one request (one every ~10 s, sent every 30 s).
+    | MAX_EVENTS_PER_REQUEST in resources/js/playback-tracker.js must be the same: change both,
+    | PlaybackEventsTest fails when they differ.
     */
     'playback_events_per_request' => 100,
 
