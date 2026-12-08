@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\CommentStatus;
+use App\Enums\MemberRole;
 use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -34,9 +35,26 @@ class CommentPolicy
             && $this->view($user, $comment);
     }
 
+    public function reply(User $user, Comment $comment): bool
+    {
+        return $comment->parent_id === null
+            && $comment->status === CommentStatus::Visible
+            && $user->roleIn($comment->lesson->organization_id) === MemberRole::Teacher
+            && $comment->lesson->course->owner_id === $user->id
+            && $this->view($user, $comment);
+    }
+
     public function delete(User $user, Comment $comment): bool
     {
         return $this->update($user, $comment);
+    }
+
+    public function report(User $user, Comment $comment): bool
+    {
+        return $comment->deleted_at === null
+            && $comment->status === CommentStatus::Visible
+            && $comment->user_id !== $user->getKey()
+            && $this->view($user, $comment);
     }
 
     public function moderate(User $user, Comment $comment): bool
