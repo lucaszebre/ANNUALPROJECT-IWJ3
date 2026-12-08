@@ -4,6 +4,7 @@ use App\Enums\TranscriptStatus;
 use App\Jobs\TranscribeVideo;
 use App\Jobs\TranscribeVideoChunk;
 use App\Models\Video;
+use Illuminate\Process\Exceptions\ProcessFailedException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
