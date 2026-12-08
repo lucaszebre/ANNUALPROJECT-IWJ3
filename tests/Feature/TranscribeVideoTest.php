@@ -62,6 +62,7 @@ it('splits long audio into five-minute chunks and dispatches one job per chunk',
 });
 
 it('keeps chunk timestamps absolute and publishes WebVTT only after every chunk succeeds', function () {
+    $this->video->update(['transcript_status' => TranscriptStatus::Processing]);
     $paths = [];
     foreach ([0, 1] as $index) {
         $path = "organizations/org/videos/abc/transcription/{$this->video->id}/chunk_".str_pad((string) $index, 5, '0', STR_PAD_LEFT).'.wav';
