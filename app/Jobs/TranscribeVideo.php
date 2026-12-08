@@ -203,11 +203,22 @@ class TranscribeVideo implements ShouldQueue
 
     private function cleanupChunks(): void
     {
-        $paths = DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->pluck('storage_path');
-        foreach ($paths as $path) {
-            Storage::disk('s3')->delete($path);
-        }
-        DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->delete();
+        DB::transaction(function (): void {
+            $paths = DB::table('video_transcription_chunks')
+                ->where('video_id', $this->video->id)
+                ->pluck('storage_path')
+                ->all();
+
+            DB::table('video_transcription_chunks')
+                ->where('video_id', $this->video->id)
+                ->delete();
+
+            DB::afterCommit(function () use ($paths): void {
+                foreach ($paths as $path) {
+                    Storage::disk('s3')->delete($path);
+                }
+            });
+        });
     }
 
     private function logBenchmark(int $startedAt): void
