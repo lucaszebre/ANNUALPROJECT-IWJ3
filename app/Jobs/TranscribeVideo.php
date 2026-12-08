@@ -107,6 +107,7 @@ class TranscribeVideo implements ShouldQueue
             $prefix = dirname($this->video->source_path).'/transcription/'.(string) $this->video->id;
             DB::transaction(function () use ($chunks, $disk, $prefix): void {
                 DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->delete();
+                $this->video->transcriptSegments()->delete();
 
                 foreach ($chunks as $index => $file) {
                     $path = "{$prefix}/chunk_".str_pad((string) $index, 5, '0', STR_PAD_LEFT).'.wav';
@@ -178,6 +179,7 @@ class TranscribeVideo implements ShouldQueue
             fclose($input);
             fclose($output);
         }
+
         return $local;
     }
 
@@ -188,6 +190,7 @@ class TranscribeVideo implements ShouldQueue
             'stream=index', '-of', 'json', $source,
         ])->throw();
         $data = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
+
         return count($data['streams'] ?? []) > 0;
     }
 
