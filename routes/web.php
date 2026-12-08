@@ -1,10 +1,10 @@
 <?php
 
 use App\Http\Controllers\CatalogController;
-use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
