@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * user's memberships.
  *
  * @property MemberRole $role
+ * @property-read User $user
+ * @property-read Organization $organization
  */
 #[Fillable(['organization_id', 'user_id', 'role'])]
 class Membership extends Pivot

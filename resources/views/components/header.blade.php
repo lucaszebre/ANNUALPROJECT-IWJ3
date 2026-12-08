@@ -82,6 +82,9 @@
                     <x-nav-link :href="$link('admin')" :active="$active === 'admin'">Administration</x-nav-link>
                 @endcan
                 <x-nav-link :href="$link('profile')">Mon profil</x-nav-link>
+                @can('administer')
+                    <x-nav-link :href="$link('organization.members')">Membres de l’organisation</x-nav-link>
+                @endcan
             @endauth
         </nav>
         @guest
