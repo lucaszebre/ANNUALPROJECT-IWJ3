@@ -11,7 +11,11 @@
 
 @php
     $user = auth()->user();
-    $membership = $user?->memberships()->with('organization')->first();
+    $organizationId = app(\App\Support\CurrentOrganization::class)->id();
+    $membership = $user?->memberships()
+        ->with('organization')
+        ->where('organization_id', $organizationId)
+        ->first();
     $link = fn (string $name) => Route::has($name) ? route($name) : '#';
 @endphp
 
