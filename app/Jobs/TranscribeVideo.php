@@ -41,7 +41,7 @@ class TranscribeVideo implements ShouldQueue
     {
         return [
             new InOrganization($this->video->organization_id),
-            (new \Illuminate\Queue\Middleware\WithoutOverlapping("transcription:{$this->video->id}"))
+            (new WithoutOverlapping("transcription:{$this->video->id}"))
                 ->releaseAfter(60)->expireAfter($this->timeout + 100),
         ];
     }

@@ -41,7 +41,7 @@ class TranscribeVideoChunk implements ShouldQueue
     {
         return [
             new InOrganization($this->video->organization_id),
-            (new \Illuminate\Queue\Middleware\WithoutOverlapping("transcription:{$this->video->id}:{$this->chunkIndex}"))
+            (new WithoutOverlapping("transcription:{$this->video->id}:{$this->chunkIndex}"))
                 ->releaseAfter(60)->expireAfter($this->timeout + 100),
         ];
     }
