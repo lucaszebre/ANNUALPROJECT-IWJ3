@@ -31,7 +31,7 @@ class RunSubmission implements ShouldQueue
     public bool $failOnTimeout = true;
 
     /** Time all the tests may use: leaves room under $timeout for the database writes. */
-    private const BUDGET_MS = 75_000;
+    public const BUDGET_MS = 75_000;
 
     public function __construct(public Submission $submission)
     {
@@ -113,8 +113,8 @@ class RunSubmission implements ShouldQueue
             ]);
 
             // Passing every test validates the lesson. A lesson already completed keeps its
-            // first completion (date and source).
-            if ($allPassed) {
+            // first completion (date and source). A teacher's reference run validates nothing.
+            if ($allPassed && ! $submission->is_reference) {
                 DB::table('lesson_completions')->insertOrIgnore([
                     'user_id' => $submission->user_id,
                     'lesson_id' => $exercise->lesson_id,

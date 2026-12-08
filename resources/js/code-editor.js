@@ -1,7 +1,8 @@
 /**
- * Alpine component of the exercise editor (resources/views/livewire/exercise-editor.blade.php).
- * Replaces the fallback textarea with CodeMirror 6 and writes every change to `$wire.code`
- * (deferred: sent with the next Livewire request, the submit). CodeMirror is loaded on demand,
+ * Alpine component of the exercise editors (resources/views/livewire/exercise-editor.blade.php
+ * for students, exercise-form.blade.php for teachers). Replaces the fallback textarea with
+ * CodeMirror 6 and writes every change to the Livewire property `model` (`$wire.code` by
+ * default; deferred: sent with the next Livewire request). CodeMirror is loaded on demand,
  * so pages without an exercise don't download it.
  */
 const languages = {
@@ -9,7 +10,7 @@ const languages = {
     javascript: () => import('@codemirror/lang-javascript').then((module) => module.javascript()),
 };
 
-export default ({ language }) => ({
+export default ({ language, model = 'code', label = 'Votre code' }) => ({
     view: null,
 
     async init() {
@@ -21,12 +22,12 @@ export default ({ language }) => ({
         const fallback = this.$refs.fallback;
 
         this.view = new EditorView({
-            doc: this.$wire.code ?? fallback.value,
+            doc: this.$wire[model] ?? fallback.value,
             parent: this.$refs.editor,
             extensions: [
                 basicSetup,
                 languageSupport,
-                EditorView.contentAttributes.of({ 'aria-label': 'Votre code' }),
+                EditorView.contentAttributes.of({ 'aria-label': label }),
                 // Light editor: CodeMirror's default highlighting is made for a light background.
                 EditorView.theme({
                     '&': { minHeight: '16rem', backgroundColor: 'white' },
@@ -36,7 +37,7 @@ export default ({ language }) => ({
                 }),
                 EditorView.updateListener.of((update) => {
                     if (update.docChanged) {
-                        this.$wire.code = update.state.doc.toString();
+                        this.$wire[model] = update.state.doc.toString();
                     }
                 }),
             ],

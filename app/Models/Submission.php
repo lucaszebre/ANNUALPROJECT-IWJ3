@@ -13,9 +13,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * A run of code against the tests of an exercise. `is_reference`: a teacher's run of the
+ * reference solution (#29), which validates no lesson and does not count in the analytics.
+ *
  * @property SubmissionStatus $status
+ * @property bool $is_reference
  */
-#[Fillable(['organization_id', 'exercise_id', 'user_id', 'code', 'status', 'tests_passed', 'tests_total', 'finished_at'])]
+#[Fillable(['organization_id', 'exercise_id', 'user_id', 'code', 'is_reference', 'status', 'tests_passed', 'tests_total', 'finished_at'])]
 class Submission extends Model
 {
     /** @use HasFactory<SubmissionFactory> */
@@ -49,6 +53,7 @@ class Submission extends Model
     {
         return [
             'status' => SubmissionStatus::class,
+            'is_reference' => 'boolean',
             'tests_passed' => 'integer',
             'tests_total' => 'integer',
             'finished_at' => 'datetime',
