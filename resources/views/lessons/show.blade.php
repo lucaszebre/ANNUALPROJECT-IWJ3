@@ -62,12 +62,24 @@
 
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
-                        <a href="{{ route('lessons.show', $previousLesson) }}" class="text-sm font-semibold text-primary hover:underline">← {{ $previousLesson->title }}</a>
+                        @if (in_array($previousLesson->id, $lockedLessonIds, true))
+                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
+                                ← {{ $previousLesson->title }} <span class="sr-only">(leçon verrouillée)</span>
+                            </span>
+                        @else
+                            <a href="{{ route('lessons.show', $previousLesson) }}" class="text-sm font-semibold text-primary hover:underline">← {{ $previousLesson->title }}</a>
+                        @endif
                     @else
                         <span class="text-sm text-muted">Première leçon</span>
                     @endif
                     @if ($nextLesson)
-                        <a href="{{ route('lessons.show', $nextLesson) }}" class="text-sm font-semibold text-primary hover:underline">{{ $nextLesson->title }} →</a>
+                        @if (in_array($nextLesson->id, $lockedLessonIds, true))
+                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
+                                {{ $nextLesson->title }} → <span class="sr-only">(leçon verrouillée)</span>
+                            </span>
+                        @else
+                            <a href="{{ route('lessons.show', $nextLesson) }}" class="text-sm font-semibold text-primary hover:underline">{{ $nextLesson->title }} →</a>
+                        @endif
                     @else
                         <span class="text-sm text-muted">Dernière leçon</span>
                     @endif
@@ -80,23 +92,32 @@
                 <ol class="mt-4 space-y-1">
                     @foreach ($lessons as $item)
                         <li>
-                            <a href="{{ route('lessons.show', $item) }}"
-                                @class(['flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors', 'bg-soft text-primary font-semibold' => $item->is($lesson), 'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson)])
-                                @if ($item->is($lesson)) aria-current="step" @endif>
-                                <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}</span>
-                                <span>{{ $item->title }}</span>
-                            </a>
+                            @if (in_array($item->id, $lockedLessonIds, true))
+                                <span aria-disabled="true" @class(['flex cursor-not-allowed items-start gap-3 rounded-tile px-3 py-3 text-sm opacity-60', 'text-muted' => ! $item->is($lesson)])>
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ $item->position }}</span>
+                                    <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
+                                </span>
+                            @else
+                                <a href="{{ route('lessons.show', $item) }}"
+                                    @class(['flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors', 'bg-soft text-primary font-semibold' => $item->is($lesson), 'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson)])
+                                    @if ($item->is($lesson)) aria-current="step" @endif>
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}</span>
+                                    <span>{{ $item->title }}</span>
+                                </a>
+                            @endif
                         </li>
                     @endforeach
                 </ol>
 
-                @if (in_array($lesson->id, $completedIds, true))
-                    <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
-                @else
-                    <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
-                        @csrf
-                        <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
-                    </form>
+                @if ($isEnrolledStudent)
+                    @if (in_array($lesson->id, $completedIds, true))
+                        <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
+                    @else
+                        <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
+                            @csrf
+                            <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
+                        </form>
+                    @endif
                 @endif
             </aside>
         </div>

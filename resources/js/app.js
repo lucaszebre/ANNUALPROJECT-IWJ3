@@ -3,6 +3,7 @@ document.addEventListener('alpine:init', () => {
         hls: null,
         error: false,
         nativePlayback: false,
+        reloadedAfterForbidden: false,
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -27,10 +28,29 @@ document.addEventListener('alpine:init', () => {
                     this.populateQualities();
                 });
 
+                this.hls.on(Hls.Events.FRAG_LOADED, () => {
+                    this.reloadedAfterForbidden = false;
+                });
+
                 this.hls.on(Hls.Events.ERROR, (_event, data) => {
                     console.error('[HLS] Erreur', data);
 
                     if (data.fatal) {
+                        if (data.response?.code === 403) {
+                            if (!this.reloadedAfterForbidden) {
+                                this.reloadedAfterForbidden = true;
+                                this.hls.loadSource(source);
+                                this.hls.startLoad();
+                                return;
+                            }
+                        } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                            this.hls.startLoad();
+                            return;
+                        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                            this.hls.recoverMediaError();
+                            return;
+                        }
+
                         this.hls?.destroy();
                         this.hls = null;
                         this.error = true;

@@ -53,7 +53,7 @@ it('records a student lesson completion and allows repeating the request', funct
         ->withSession(['current_organization_id' => $this->organization->id])
         ->post(route('lessons.complete', $this->lesson))
         ->assertRedirect(route('lessons.show', $this->lesson))
-        ->assertSessionHas('status', 'lesson-completed');
+        ->assertSessionMissing('status');
 
     $this->actingAs($student)
         ->withSession(['current_organization_id' => $this->organization->id])
@@ -67,6 +67,78 @@ it('records a student lesson completion and allows repeating the request', funct
     ]);
 
     expect($student->completedLessons()->whereKey($this->lesson->id)->count())->toBe(1);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('Leçon terminée');
+});
+
+it('does not let a student open or complete a locked lesson', function () {
+    $this->lesson->prerequisites()->attach($this->firstLesson);
+
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $this->course->students()->attach($student);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertRedirect(route('courses.show', $this->course).'#programme');
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->post(route('lessons.complete', $this->lesson))
+        ->assertForbidden();
+
+    $this->assertDatabaseMissing('lesson_completions', [
+        'user_id' => $student->id,
+        'lesson_id' => $this->lesson->id,
+    ]);
+});
+
+it('renders locked lessons as disabled in the sidebar and adjacent navigation', function () {
+    $this->lesson->prerequisites()->attach($this->firstLesson);
+
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $this->course->students()->attach($student);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->firstLesson))
+        ->assertOk()
+        ->assertSee('aria-disabled="true"', false)
+        ->assertSee('(leçon verrouillée)')
+        ->assertDontSee('href="'.route('lessons.show', $this->lesson).'"', false);
+});
+
+it('does not let course staff mark a lesson complete', function () {
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertDontSee('Marquer comme terminée');
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->post(route('lessons.complete', $this->lesson))
+        ->assertForbidden();
+
+    $this->assertDatabaseMissing('lesson_completions', [
+        'user_id' => $this->teacher->id,
+        'lesson_id' => $this->lesson->id,
+    ]);
+});
+
+it('returns not found when the lesson course is soft deleted', function () {
+    $this->course->delete();
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertNotFound();
 });
 
 it('preserves an exercise completion when manually completing a lesson', function () {
