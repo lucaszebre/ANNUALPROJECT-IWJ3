@@ -43,6 +43,10 @@
                                         <button type="button" wire:click="deleteComment('{{ $reply->id }}')"
                                             class="mt-2 text-xs font-semibold text-red-700 hover:underline">Supprimer</button>
                                     @endcan
+                                    @can('report', $reply)
+                                        <button type="button" wire:click="report('{{ $reply->id }}')"
+                                            class="mt-2 ml-3 text-xs font-semibold text-muted hover:underline">Signaler</button>
+                                    @endcan
                                 </li>
                             @endforeach
                         </ol>

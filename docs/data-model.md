@@ -436,10 +436,12 @@ TranscriptSegment::whereRaw(
 
 ### 4.6 Comments: one table for questions, answers and timecoded comments
 
-- Replies use `parent_id` (self-relation) with **one level** only: a student asks, the teacher answers. Deeper threads would complicate the UI for no real need. The rule is checked in the Form Request.
+- Replies use `parent_id` (self-relation) with **one level** only: a student asks, the teacher answers. Deeper threads would complicate the UI for no real need. The rule is checked in the Livewire component and policy.
 - `timecode_seconds` is nullable: a comment is either about the whole lesson or about a moment of the video. No separate table for "timecoded comments": same data, same moderation.
 - We did not make comments polymorphic (`commentable`): they only ever target lessons, and a normal foreign key keeps integrity.
 - Moderation: `status` (`visible` / `hidden`) for moderators, `SoftDeletes` for deletion (so a deleted question does not break the thread of answers), and `comment_reports` (unique per user and comment) for reports.
+- The course owner and organisation admins review hidden comments and reports from the lesson page. Reports do not hide a comment automatically; the content filter does. Moderators can make a comment visible, keep it hidden, soft-delete it, or resolve its reports. Deleting a comment resolves its open reports.
+- The banned-word list lives in `config/comments.php` and is intentionally empty until the project defines it.
 - Comments are stored as typed and escaped on output by Blade (`{{ }}`), which protects against XSS.
 
 ### 4.7 Code exercises: input/output tests

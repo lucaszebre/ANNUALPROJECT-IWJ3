@@ -37,29 +37,7 @@ class CommentPolicy
 
     public function reply(User $user, Comment $comment): bool
     {
-        return $comment->parent_id === null
-            && $comment->status === CommentStatus::Visible
-            && $user->roleIn($comment->lesson->organization_id) === MemberRole::Teacher
-            && $comment->lesson->course->owner_id === $user->id
-            && $this->view($user, $comment);
-    }
-
-    public function delete(User $user, Comment $comment): bool
-    {
-        return $this->update($user, $comment);
-    }
-
-    public function report(User $user, Comment $comment): bool
-    {
-        return $comment->deleted_at === null
-            && $comment->status === CommentStatus::Visible
-            && $comment->user_id !== $user->getKey()
-            && $this->view($user, $comment);
-    }
-
-    public function moderate(User $user, Comment $comment): bool
-    {
-        if ($comment->status !== CommentStatus::Visible) {
+        if ($comment->parent_id !== null || $comment->status !== CommentStatus::Visible) {
             return false;
         }
 
@@ -72,6 +50,46 @@ class CommentPolicy
         $course = $lesson->course()->first();
 
         return $course instanceof Course
-            && app(CoursePolicy::class)->canManageCourse($user, $course);
+            && $user->roleIn($lesson->organization_id) === MemberRole::Teacher
+            && $course->owner_id === $user->getKey()
+            && app(LessonPolicy::class)->view($user, $lesson);
+    }
+
+    public function delete(User $user, Comment $comment): bool
+    {
+        if ($comment->deleted_at !== null || $comment->user_id !== $user->getKey()) {
+            return false;
+        }
+
+        $lesson = $comment->lesson()->first();
+
+        return $lesson instanceof Lesson
+            && app(LessonPolicy::class)->view($user, $lesson);
+    }
+
+    public function report(User $user, Comment $comment): bool
+    {
+        return $comment->deleted_at === null
+            && $comment->status === CommentStatus::Visible
+            && $comment->user_id !== $user->getKey()
+            && $this->view($user, $comment);
+    }
+
+    public function moderate(User $user, Comment $comment): bool
+    {
+        if ($comment->deleted_at !== null) {
+            return false;
+        }
+
+        $lesson = $comment->lesson()->first();
+
+        return $lesson instanceof Lesson && $this->moderateLesson($user, $lesson);
+    }
+
+    public function moderateLesson(User $user, Lesson $lesson): bool
+    {
+        $course = $lesson->course()->first();
+
+        return $course instanceof Course && app(CoursePolicy::class)->canManageCourse($user, $course);
     }
 }
