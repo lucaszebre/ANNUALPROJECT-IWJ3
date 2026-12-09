@@ -22,6 +22,6 @@ it('keeps the long queue retry window above the transcription job timeout', func
 
     expect(config('queue.connections.database_long.retry_after'))
         ->toBeGreaterThan($job->timeout)
-        ->and(config('videos.transcription_chunk_seconds'))->toBe(300)
+        ->and(config('videos.transcription_chunk_seconds'))->toBe(120)
         ->and(config('videos.whisper_threads'))->toBe(2);
 });

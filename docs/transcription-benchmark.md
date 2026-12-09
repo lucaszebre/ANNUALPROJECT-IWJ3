@@ -6,38 +6,31 @@ worker sur la file `transcription`.
 
 ## Méthode et environnement
 
-Les chiffres ci-dessous correspondent à l'ancienne exécution monolithique, avant le
-découpage en jobs. Le temps mesuré couvrait le téléchargement, ffprobe, l'extraction
-audio, Whisper, la persistance et l'envoi du sous-titre — pas uniquement l'inférence. Le ratio est le temps total du job divisé par la durée vidéo. La projection
-pour une heure est une normalisation linéaire de ce ratio, pas une mesure sur une
-vidéo d'une heure.
+Le benchmark courant est mesuré depuis la création des lignes de morceaux jusqu'à la
+finalisation du WebVTT et des segments. Il inclut l'attente des jobs dans la file et le
+traitement Whisper ; il exclut le téléchargement de la vidéo source et la préparation
+des fichiers audio. Le ratio est `transcription_seconds / video_seconds`.
 
-Les mesures ci-dessous ont été réalisées localement avec le modèle `ggml-small.bin`,
-4 threads Whisper, sur un Intel Core i5-8250U (4 cœurs / 8 processeurs logiques) et
-environ 7,5 Gio de RAM. Chaque échantillon ne dure que 50 secondes et a été exécuté
-une fois : ces chiffres sont indicatifs et ne représentent pas un benchmark de charge
-ou de production.
+Chaque morceau journalise `whisper_seconds`, qui mesure uniquement l'appel à
+whisper.cpp. À la fin, l'événement `video transcription completed` journalise
+`video_seconds`, `transcription_seconds`, `ratio` et `segment_count`.
 
-## Résultats locaux
+## Résultats
 
-| Échantillon | Durée vidéo | Temps total observé | Ratio job/vidéo | Projection pour 1 h de vidéo |
-|---|---:|---:|---:|---:|
-| A | 50 s | 286,963 s | 5,739× | 20 661 s (5 h 44 min) |
-| B | 50 s | 276,691 s | 5,534× | 19 922 s (5 h 32 min) |
-| Moyenne des deux échantillons | 50 s | 281,827 s | 5,637× | 20 292 s (5 h 38 min) |
+**Aucune mesure représentative du workflow actuel n'est disponible.** La machine locale
+de l'auteure ne permet pas de produire un benchmark suffisamment fiable. La mesure doit
+être réalisée sur le VPS de production par un membre de l'équipe qui y a accès.
 
-Les deux transcriptions ont produit 7 segments chacune. La moyenne indique environ
-5 h 38 min de traitement par heure de vidéo sur cette machine. Elle ne doit pas être
-extrapolée comme une garantie : les échantillons courts ne représentent pas les
-variations de débit, de contenu ou de charge sur une longue vidéo. Le benchmark a été
-fait avec 4 threads sur x86 ; la production est un VPS ARM 4 vCPU et le worker utilise
-2 threads avec une limite CPU de 2.0. Ces chiffres ne prédisent donc pas les performances
-sur le VPS.
+Les anciennes mesures locales (deux vidéos de 50 secondes, modèle `ggml-small.bin`,
+4 threads, Intel Core i5-8250U x86) correspondent à l'ancienne exécution monolithique,
+pas au traitement actuel en morceaux de 2 minutes. Elles ne sont pas un benchmark
+valide pour la configuration de production ARM à 2 threads / 2 CPU et ne doivent pas
+être utilisées pour en déduire le temps de traitement.
 
 ## Traitement des vidéos longues
 
 Il n'y a pas de durée maximale imposée par la transcription. L'audio est découpé
-techniquement en morceaux indépendants de **5 minutes**. Chaque morceau dispose de
+techniquement en morceaux indépendants de **2 minutes**. Chaque morceau dispose de
 son propre job, timeout et tentatives : un échec ne relance pas les morceaux déjà
 terminés. Les timestamps locaux de Whisper sont décalés de la position réelle du
 morceau dans la vidéo. Le WebVTT final n'est publié qu'après la réussite de tous les
@@ -58,8 +51,9 @@ branche. Elle n'a pas été simulée ni extrapolée à partir des résultats loc
 3. Depuis l'interface, faire transcoder des vidéos représentatives d'environ 5, 15 et
    60 minutes. Attendre la fin de chaque job avant de lancer l'échantillon suivant.
 4. Récupérer les mesures du worker :
-   `docker compose -f compose.prod.yml logs --since=2h queue-transcription | grep 'video transcription benchmark'`.
-   Chaque entrée contient `video_seconds`, `transcription_seconds` et `ratio`.
+   `docker compose -f compose.prod.yml logs --since=2h queue-transcription | grep -E 'video transcription chunk Whisper attempt|video transcription completed'`.
+   Les événements par morceau contiennent `whisper_seconds` et `chunk_index` ;
+   l'événement final contient `video_seconds`, `transcription_seconds` et `ratio`.
 5. Répéter idéalement trois fois chaque durée et calculer la médiane des ratios.
    Pour convertir un ratio en durée estimée par heure de vidéo : `ratio × 3600` secondes.
 
@@ -69,7 +63,6 @@ section lors de la mesure de production.
 
 ## Mesure de production à compléter
 
-Le VPS de production n'a pas été mesuré car l'accès au serveur n'est pas disponible
-pour l'auteure de cette branche. Les mesures locales ci-dessus documentent le coût
-CPU de Whisper ; la procédure ci-dessus permet à un membre de l'équipe ayant accès au
-VPS de compléter la validation de production sans modifier le code.
+Le VPS de production n'a pas encore été mesuré : l'auteure de cette branche n'y a pas
+accès. La procédure ci-dessus permet à un membre de l'équipe disposant de cet accès de
+compléter la validation sans modifier le code.

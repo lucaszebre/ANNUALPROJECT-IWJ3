@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Actions\Videos\FinalizeVideoTranscription;
 use App\Enums\JobQueue;
+use App\Enums\TranscriptChunkStatus;
 use App\Enums\TranscriptStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
@@ -42,7 +44,7 @@ class TranscribeVideo implements ShouldQueue
         return [
             new InOrganization($this->video->organization_id),
             (new WithoutOverlapping("transcription:{$this->video->id}"))
-                ->releaseAfter(60)->expireAfter($this->timeout + 100),
+                ->releaseAfter(60)->expireAfter($this->timeout + 100)->dontRelease(),
         ];
     }
 
@@ -55,7 +57,22 @@ class TranscribeVideo implements ShouldQueue
         }
 
         $startedAt = hrtime(true);
-        $this->video->update(['transcript_status' => TranscriptStatus::Processing]);
+        $shouldContinue = DB::transaction(function (): bool {
+            $video = Video::query()->lockForUpdate()->findOrFail($this->video->id);
+
+            if ($video->transcript_status === TranscriptStatus::Ready) {
+                return false;
+            }
+
+            $video->transcriptSegments()->delete();
+            $video->update(['transcript_status' => TranscriptStatus::Processing]);
+
+            return true;
+        });
+
+        if (! $shouldContinue) {
+            return;
+        }
 
         $existingChunks = DB::table('video_transcription_chunks')
             ->where('video_id', $this->video->id)
@@ -63,9 +80,10 @@ class TranscribeVideo implements ShouldQueue
             ->get();
 
         if ($existingChunks->isNotEmpty()) {
-            foreach ($existingChunks->where('status', 'pending') as $chunk) {
+            foreach ($existingChunks->where('status', TranscriptChunkStatus::Pending->value) as $chunk) {
                 TranscribeVideoChunk::dispatch($this->video, (int) $chunk->chunk_index);
             }
+            (new FinalizeVideoTranscription)->handle($this->video);
 
             return;
         }
@@ -78,9 +96,11 @@ class TranscribeVideo implements ShouldQueue
             $source = $this->download($workDir);
 
             if (! $this->hasAudio($source)) {
-                $this->video->transcriptSegments()->delete();
                 $this->storeSubtitles("WEBVTT\n\n");
-                $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
+                DB::transaction(function (): void {
+                    $this->video->transcriptSegments()->delete();
+                    $this->video->update(['transcript_status' => TranscriptStatus::Ready]);
+                });
                 $this->logBenchmark($startedAt);
 
                 return;
@@ -105,15 +125,17 @@ class TranscribeVideo implements ShouldQueue
 
             $disk = Storage::disk('s3');
             $prefix = dirname($this->video->source_path).'/transcription/'.(string) $this->video->id;
-            DB::transaction(function () use ($chunks, $disk, $prefix): void {
-                DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->delete();
-                $this->video->transcriptSegments()->delete();
+            $uploadedPaths = [];
 
+            try {
+                $chunkRows = [];
                 foreach ($chunks as $index => $file) {
                     $path = "{$prefix}/chunk_".str_pad((string) $index, 5, '0', STR_PAD_LEFT).'.wav';
+                    $uploadedPaths[] = $path;
                     $stream = fopen($file->getPathname(), 'rb');
+
                     try {
-                        if (! $disk->writeStream($path, $stream, ['ContentType' => 'audio/wav'])) {
+                        if (! is_resource($stream) || ! $disk->writeStream($path, $stream, ['ContentType' => 'audio/wav'])) {
                             throw new RuntimeException("Unable to store transcription chunk {$path}.");
                         }
                     } finally {
@@ -122,17 +144,24 @@ class TranscribeVideo implements ShouldQueue
                         }
                     }
 
-                    DB::table('video_transcription_chunks')->insert([
+                    $chunkRows[] = [
                         'video_id' => $this->video->id,
                         'chunk_index' => $index,
                         'start_ms' => $index * (int) config('videos.transcription_chunk_seconds') * 1000,
                         'storage_path' => $path,
-                        'status' => 'pending',
+                        'status' => TranscriptChunkStatus::Pending->value,
                         'created_at' => now(),
                         'updated_at' => now(),
-                    ]);
+                    ];
                 }
-            });
+
+                DB::transaction(function () use ($chunkRows): void {
+                    DB::table('video_transcription_chunks')->insert($chunkRows);
+                });
+            } catch (Throwable $exception) {
+                $this->deleteUploadedChunks($uploadedPaths);
+                throw $exception;
+            }
 
             foreach ($chunks as $index => $_file) {
                 TranscribeVideoChunk::dispatch($this->video, $index);
@@ -156,6 +185,8 @@ class TranscribeVideo implements ShouldQueue
             'exception' => $exception?->getMessage(),
         ]);
         $this->video->update(['transcript_status' => TranscriptStatus::Failed]);
+        $this->video->transcriptSegments()->delete();
+        File::deleteDirectory(storage_path("app/transcription/{$this->video->id}"));
         $this->cleanupChunks();
     }
 
@@ -215,10 +246,30 @@ class TranscribeVideo implements ShouldQueue
 
             DB::afterCommit(function () use ($paths): void {
                 foreach ($paths as $path) {
-                    Storage::disk('s3')->delete($path);
+                    if (! Storage::disk('s3')->delete($path)) {
+                        Log::warning('video transcription chunk cleanup failed', [
+                            'video_id' => $this->video->id,
+                            'storage_path' => $path,
+                        ]);
+                    }
                 }
             });
         });
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function deleteUploadedChunks(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (! Storage::disk('s3')->delete($path)) {
+                Log::warning('uncommitted video transcription chunk cleanup failed', [
+                    'video_id' => $this->video->id,
+                    'storage_path' => $path,
+                ]);
+            }
+        }
     }
 
     private function logBenchmark(int $startedAt): void

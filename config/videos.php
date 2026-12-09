@@ -52,7 +52,7 @@ return [
     'whisper_binary' => env('WHISPER_BINARY', '/opt/whisper/bin/whisper-cli'),
     'whisper_model' => env('WHISPER_MODEL', '/opt/whisper/models/ggml-small.bin'),
     // Internal audio chunk size; this is not a limit on video duration.
-    'transcription_chunk_seconds' => 300,
+    'transcription_chunk_seconds' => 120,
     'whisper_threads' => (int) env('WHISPER_THREADS', 2),
     // Audio extraction and Whisper have separate caps; their sum plus setup fits the job timeout.
     'audio_extraction_timeout_seconds' => 3300,

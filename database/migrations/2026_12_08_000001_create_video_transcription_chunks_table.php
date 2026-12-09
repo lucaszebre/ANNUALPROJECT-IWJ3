@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TranscriptChunkStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -14,7 +15,8 @@ return new class extends Migration
             $table->unsignedInteger('chunk_index');
             $table->unsignedInteger('start_ms');
             $table->string('storage_path');
-            $table->string('status')->default('pending');
+            $table->json('segments')->nullable();
+            $table->string('status')->default(TranscriptChunkStatus::Pending->value);
             $table->timestamps();
             $table->unique(['video_id', 'chunk_index']);
         });

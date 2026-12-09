@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CourseStatus;
+use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -260,6 +261,19 @@ it('shows a preparation message for a video being processed', function () {
         ->get(route('lessons.show', $this->lesson))
         ->assertOk()
         ->assertSee('La vidéo est en cours de préparation.');
+});
+
+it('renders the WebVTT track in the lesson player once transcription is ready', function () {
+    $video = Video::factory()->ready()->for($this->lesson)->create([
+        'transcript_status' => TranscriptStatus::Ready,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('<track kind="subtitles"', false)
+        ->assertSee(route('videos.subtitles', $video), false);
 });
 
 it('shows a failure message for a failed video', function () {
