@@ -8,11 +8,11 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
 use App\Support\CourseProgress;
+use App\Support\Markdown;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class LessonPageController extends Controller
@@ -56,10 +56,7 @@ class LessonPageController extends Controller
             'isEnrolledStudent' => $isEnrolledStudent,
             'previousLesson' => $index > 0 ? $lessons[$index - 1] : null,
             'nextLesson' => $index !== false && $index < $lessons->count() - 1 ? $lessons[$index + 1] : null,
-            'markdown' => $lesson->content === null ? null : Str::markdown($lesson->content, [
-                'html_input' => 'strip',
-                'allow_unsafe_links' => false,
-            ]),
+            'markdown' => Markdown::toSafeHtml($lesson->content),
         ]);
     }
 
