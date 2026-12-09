@@ -8,8 +8,10 @@ use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
+use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
 
@@ -69,6 +71,21 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('lesson')->name('lessons.update');
         Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])
             ->whereUuid('lesson')->name('lessons.destroy');
+
+        Route::get('/teaching', [TeachingController::class, 'index'])->name('teaching');
+        Route::get('/teaching/courses/create', [TeachingController::class, 'createCourse'])
+            ->name('teaching.courses.create');
+        Route::get('/teaching/courses/{course}', [TeachingController::class, 'editCourse'])
+            ->whereUuid('course')->name('teaching.courses.edit');
+        Route::get('/teaching/lessons/{lesson}', [TeachingController::class, 'editLesson'])
+            ->whereUuid('lesson')->name('teaching.lessons.edit');
+
+        Route::post('/teaching/markdown-preview', MarkdownPreviewController::class)
+            ->middleware('throttle:60,1')->name('teaching.markdown-preview');
+
+        // The page polls this while the video is being transcoded.
+        Route::get('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'show'])
+            ->whereUuid('lesson')->name('lessons.video.show');
     });
 });
 

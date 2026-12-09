@@ -10,19 +10,19 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
- * Course creation and editing by teachers. The pages (my courses, course form) come with #19.
+ * Course creation and editing by teachers.
  */
 class CourseController extends Controller
 {
     public function store(CourseRequest $request): RedirectResponse
     {
-        Course::create($request->validated() + [
+        $course = Course::create($request->validated() + [
             'owner_id' => $request->user()->id,
             'slug' => $this->uniqueSlug($request->validated('title')),
             'status' => CourseStatus::Draft,
         ]);
 
-        return back()->with('status', 'Cours créé en brouillon.');
+        return to_route('teaching.courses.edit', $course)->with('toast', 'Cours créé en brouillon.');
     }
 
     public function update(CourseRequest $request, Course $course): RedirectResponse
@@ -30,7 +30,7 @@ class CourseController extends Controller
         // The slug is kept: pages link to courses by id, and a stable slug avoids surprises.
         $course->update($request->validated());
 
-        return back()->with('status', 'Cours modifié.');
+        return back()->with('toast', 'Cours modifié.');
     }
 
     public function destroy(Course $course): RedirectResponse
@@ -40,7 +40,7 @@ class CourseController extends Controller
 
         $course->delete(); // soft delete
 
-        return back()->with('status', 'Cours supprimé.');
+        return to_route('teaching')->with('toast', 'Cours supprimé.'); // back() would go to a deleted course
     }
 
     /**

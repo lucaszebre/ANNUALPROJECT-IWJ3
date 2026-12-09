@@ -13,6 +13,6 @@ class LessonOrderController extends Controller
     {
         $reorder->handle($course, $request->validated('lessons'));
 
-        return back()->with('status', 'Ordre des leçons enregistré.');
+        return back()->with('toast', 'Ordre des leçons enregistré.');
     }
 }
