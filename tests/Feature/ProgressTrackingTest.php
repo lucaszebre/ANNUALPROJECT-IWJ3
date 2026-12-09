@@ -100,28 +100,66 @@ it('does not let a student mark an exercise or quiz lesson complete by hand', fu
     $this->assertDatabaseMissing('lesson_completions', ['user_id' => $this->student->id]);
 });
 
-it('shows the enrolled courses with their progress on the learning page', function () {
+it('features the course in progress on the learning page', function () {
     ($this->asStudent)()->post(route('lessons.complete', $this->lessons[0]));
 
     ($this->asStudent)()
         ->get(route('learning'))
         ->assertOk()
+        ->assertViewHas('featured', fn ($course) => $course->is($this->course))
+        ->assertSee('CONTINUER À APPRENDRE')
         ->assertSee('Python pour débuter')
-        ->assertSee('1 leçon terminée sur 4')
+        ->assertSee($this->lessons[1]->title.' · Leçon 02 sur 4')
+        ->assertSee('1 leçon terminée · 25 %')
         ->assertSee('aria-valuenow="25"', false)
-        ->assertSee('Continuer');
+        ->assertSee('Reprendre ma leçon')
+        ->assertSee('1 cours en cours')
+        ->assertSee('Votre progression est enregistrée automatiquement dans votre organisation : '.$this->organization->name, false);
+});
+
+it('features the course completed most recently and lists the others as cards', function () {
+    $other = Course::factory()->published()->for($this->organization)
+        ->create(['owner_id' => $this->teacher->id, 'title' => 'SQL et PostgreSQL']);
+    $otherLessons = Lesson::factory()->count(2)->for($other)->create();
+    $other->students()->attach($this->student);
+
+    $this->travel(-1)->days();
+    ($this->asStudent)()->post(route('lessons.complete', $this->lessons[0]));
+    $this->travelBack();
+    ($this->asStudent)()->post(route('lessons.complete', $otherLessons[0]));
+
+    ($this->asStudent)()->get(route('learning'))
+        ->assertViewHas('featured', fn ($course) => $course->is($other))
+        ->assertViewHas('others', fn ($others) => $others->pluck('id')->all() === [$this->course->id])
+        ->assertSee('Vos autres cours')
+        ->assertSee('1 / 4 leçons · 25 %')
+        ->assertSee('2 cours en cours');
+});
+
+it('suggests the next exercises and quizzes of the featured course', function () {
+    Exercise::factory()->for($this->lessons[1])->create();
+    Quiz::factory()->for($this->lessons[2])->create();
+    $this->lessons[3]->prerequisites()->attach($this->lessons[2]);
+    Exercise::factory()->for($this->lessons[3])->create();
+
+    ($this->asStudent)()->get(route('learning'))
+        ->assertSee('Exercice · '.$this->lessons[1]->title)
+        ->assertSee('Quiz · '.$this->lessons[2]->title)
+        ->assertDontSee('Exercice · '.$this->lessons[3]->title);
 });
 
 it('keeps progress correct after completing, uncompleting and a teacher adding a lesson', function () {
-    $percent = fn () => ($this->asStudent)()->get(route('learning'))->viewData('inProgress')
-        ->merge(($this->asStudent)()->get(route('learning'))->viewData('finished'))
+    $percent = fn () => ($this->asStudent)()->get(route('learning'))->viewData('courses')
         ->firstWhere('id', $this->course->id)->progress_percent;
 
     foreach ($this->lessons as $lesson) {
         ($this->asStudent)()->post(route('lessons.complete', $lesson));
     }
     expect($percent())->toBe(100);
-    ($this->asStudent)()->get(route('learning'))->assertSee('Terminés')->assertSee('Revoir le cours');
+    ($this->asStudent)()->get(route('learning'))
+        ->assertViewHas('featured', null)
+        ->assertSee('1 cours terminé')
+        ->assertSee('4 / 4 leçons · Terminé');
 
     ($this->asStudent)()->delete(route('lessons.uncomplete', $this->lessons[3]));
     expect($percent())->toBe(75);
