@@ -53,13 +53,13 @@ class CommentModeration extends Component
         $this->dispatch('toast', type: 'success', message: 'Commentaire supprimé et signalements traités.');
     }
 
-    public function resolveReports(string $commentId): void
+    public function ignoreReports(string $commentId): void
     {
         $comment = $this->findComment($commentId);
         Gate::authorize('moderate', $comment);
         $comment->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
 
-        $this->dispatch('toast', type: 'success', message: 'Signalements traités.');
+        $this->dispatch('toast', type: 'success', message: 'Signalements ignorés.');
     }
 
     public function render(): View

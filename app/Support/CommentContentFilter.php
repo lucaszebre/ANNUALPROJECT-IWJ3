@@ -15,6 +15,12 @@ class CommentContentFilter
             }
         }
 
-        return preg_match_all('~(?:https?://|www\.)~iu', $content) > 2;
+        $containsExecutableMarkup = preg_match(
+            '~<\s*/?\s*(?:script|iframe|object|embed)\b|<[^>]*\bon[a-z][a-z0-9_-]*\s*=|(?:javascript|vbscript)\s*:|data\s*:\s*text/html~iu',
+            $content,
+        ) === 1;
+
+        return $containsExecutableMarkup
+            || preg_match_all('~(?:https?://|www\.)~iu', $content) > 2;
     }
 }

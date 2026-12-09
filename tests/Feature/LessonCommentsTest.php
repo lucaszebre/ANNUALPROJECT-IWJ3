@@ -31,7 +31,7 @@ beforeEach(function () {
     $this->student->enrolledCourses()->attach($this->course);
 });
 
-it('creates and renders comments as escaped text', function () {
+it('hides executable markup for review and renders it escaped to moderators', function () {
     $payload = '<script>alert(1)</script>';
 
     Livewire::actingAs($this->student)
@@ -39,10 +39,17 @@ it('creates and renders comments as escaped text', function () {
         ->set('body', $payload)
         ->call('postComment')
         ->assertHasNoErrors()
-        ->assertSee($payload)
-        ->assertDontSee('<script>alert(1)</script>', false);
+        ->assertDontSee($payload);
 
-    expect(Comment::query()->sole()->body)->toBe($payload);
+    $comment = Comment::query()->sole();
+
+    expect($comment->body)->toBe($payload)
+        ->and($comment->status)->toBe(CommentStatus::Hidden);
+
+    Livewire::actingAs($this->teacher)
+        ->test(CommentModeration::class, ['lesson' => $this->lesson])
+        ->assertSee($payload)
+        ->assertDontSee($payload, false);
 });
 
 it('stores comments flagged by the filter as hidden', function () {
@@ -128,24 +135,78 @@ it('allows users to soft delete only their own comments', function () {
         ->assertForbidden();
 });
 
+it('hides a deleted comment without replies but keeps a placeholder for a deleted thread parent', function () {
+    $standalone = Comment::factory()->for($this->lesson)->for($this->student)->create([
+        'body' => 'Commentaire sans réponse',
+    ]);
+    $parent = Comment::factory()->for($this->lesson)->for($this->student)->create([
+        'body' => 'Question avec réponse',
+    ]);
+    $reply = Comment::factory()->replyTo($parent)->for($this->teacher)->create([
+        'body' => 'Réponse conservée',
+    ]);
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->call('deleteComment', $standalone->id)
+        ->call('deleteComment', $parent->id)
+        ->assertHasNoErrors()
+        ->assertDontSee('Commentaire sans réponse')
+        ->assertSee('Ce commentaire a été supprimé.')
+        ->assertSee($reply->body);
+});
+
 it('records a report once for another user comment', function () {
     $comment = Comment::factory()->for($this->lesson)->for($this->teacher)->create();
 
     Livewire::actingAs($this->student)
         ->test(LessonComments::class, ['lesson' => $this->lesson])
-        ->call('report', $comment->id)
+        ->call('startReport', $comment->id)
+        ->assertSee('Motif du signalement')
+        ->set('reportReason', 'inappropriate')
+        ->call('report')
         ->assertHasNoErrors();
 
     expect($comment->refresh()->status)->toBe(CommentStatus::Visible);
 
     expect(CommentReport::query()->sole())
-        ->reason->toBe('spam')
+        ->reason->toBe('Contenu inapproprié')
         ->user_id->toBe($this->student->id);
 
     Livewire::actingAs($this->student)
         ->test(LessonComments::class, ['lesson' => $this->lesson])
-        ->call('report', $comment->id)
+        ->call('startReport', $comment->id)
+        ->set('reportReason', 'spam')
+        ->call('report')
         ->assertHasErrors('report');
+});
+
+it('allows a reporter to add optional details when choosing other', function () {
+    $comment = Comment::factory()->for($this->lesson)->for($this->teacher)->create();
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->call('startReport', $comment->id)
+        ->set('reportReason', 'other')
+        ->set('reportDetails', 'Ce message divulgue des informations personnelles.')
+        ->call('report')
+        ->assertHasNoErrors();
+
+    expect($comment->reports()->sole()->reason)
+        ->toBe('Autre — Ce message divulgue des informations personnelles.');
+});
+
+it('requires a valid reason when submitting a report', function () {
+    $comment = Comment::factory()->for($this->lesson)->for($this->teacher)->create();
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->call('startReport', $comment->id)
+        ->set('reportReason', 'unknown')
+        ->call('report')
+        ->assertHasErrors('reportReason');
+
+    expect($comment->reports()->count())->toBe(0);
 });
 
 it('allows a student to report a teacher reply', function () {
@@ -154,10 +215,14 @@ it('allows a student to report a teacher reply', function () {
 
     Livewire::actingAs($this->student)
         ->test(LessonComments::class, ['lesson' => $this->lesson])
-        ->call('report', $reply->id)
+        ->call('startReport', $reply->id)
+        ->set('reportReason', 'spam')
+        ->call('report')
         ->assertHasNoErrors();
 
-    expect($reply->reports()->sole()->user_id)->toBe($this->student->id);
+    expect($reply->reports()->sole())
+        ->user_id->toBe($this->student->id)
+        ->reason->toBe('Spam ou publicité');
 });
 
 it('paginates top-level comments', function () {
@@ -202,7 +267,7 @@ it('allows the course owner and organisation admins to open moderation', functio
         ->assertForbidden();
 });
 
-it('lets moderators approve, hide, delete, and resolve comment reports', function () {
+it('lets moderators approve, hide, and delete comments with open reports', function () {
     $hidden = Comment::factory()->for($this->lesson)->for($this->student)->create([
         'body' => 'Commentaire filtré',
         'status' => CommentStatus::Hidden,
@@ -237,7 +302,7 @@ it('lets moderators approve, hide, delete, and resolve comment reports', functio
         ->and($report->refresh()->resolved_at)->not->toBeNull();
 });
 
-it('removes a visible reported comment from the queue when its reports are resolved', function () {
+it('ignores a report without changing the visible comment', function () {
     $comment = Comment::factory()->for($this->lesson)->for($this->student)->create([
         'body' => 'Commentaire à valider',
     ]);
@@ -246,9 +311,29 @@ it('removes a visible reported comment from the queue when its reports are resol
     Livewire::actingAs($this->teacher)
         ->test(CommentModeration::class, ['lesson' => $this->lesson])
         ->assertSee($comment->body)
-        ->call('resolveReports', $comment->id)
+        ->call('ignoreReports', $comment->id)
         ->assertHasNoErrors()
         ->assertDontSee($comment->body);
 
-    expect($comment->refresh()->status)->toBe(CommentStatus::Visible);
+    expect($comment->refresh()->status)->toBe(CommentStatus::Visible)
+        ->and($comment->reports()->sole()->resolved_at)->not->toBeNull();
+});
+
+it('keeps an automatically hidden comment in moderation after its reports are ignored', function () {
+    $comment = Comment::factory()->for($this->lesson)->for($this->student)->create([
+        'body' => 'Commentaire masqué et signalé',
+        'status' => CommentStatus::Hidden,
+    ]);
+    $report = CommentReport::factory()->for($comment)->for($this->teacher)->create();
+
+    Livewire::actingAs($this->teacher)
+        ->test(CommentModeration::class, ['lesson' => $this->lesson])
+        ->assertSee('Ignorer les signalements')
+        ->call('ignoreReports', $comment->id)
+        ->assertHasNoErrors()
+        ->assertSee($comment->body)
+        ->assertDontSee('Ignorer les signalements');
+
+    expect($comment->refresh()->status)->toBe(CommentStatus::Hidden)
+        ->and($report->refresh()->resolved_at)->not->toBeNull();
 });

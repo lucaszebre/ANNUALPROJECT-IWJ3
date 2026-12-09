@@ -16,7 +16,7 @@
                         <ul class="mt-3 space-y-1 text-sm text-muted">
                             @foreach ($comment->reports as $report)
                                 <li wire:key="report-{{ $report->id }}">
-                                    Signalé par {{ $report->user->name }} : {{ $report->reason }}
+                                    Signalé par {{ $report->user->name }} : {{ config('comments.report_reasons.'.$report->reason, $report->reason) }}
                                     @if ($report->resolved_at)
                                         <span>(traité)</span>
                                     @endif
@@ -38,8 +38,8 @@
                             wire:confirm="Supprimer ce commentaire ?"
                             class="text-xs font-semibold text-red-700 hover:underline">Supprimer</button>
                         @if ($comment->reports->contains(fn ($report) => $report->resolved_at === null))
-                            <button type="button" wire:click="resolveReports('{{ $comment->id }}')"
-                                class="text-xs font-semibold text-muted hover:underline">Traiter les signalements</button>
+                            <button type="button" wire:click="ignoreReports('{{ $comment->id }}')"
+                                class="text-xs font-semibold text-muted hover:underline">Ignorer les signalements</button>
                         @endif
                     </div>
                 </article>

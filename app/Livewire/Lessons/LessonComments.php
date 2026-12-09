@@ -9,9 +9,11 @@ use App\Models\Lesson;
 use App\Models\User;
 use App\Support\CommentContentFilter;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -29,6 +31,12 @@ class LessonComments extends Component
     public string $replyBody = '';
 
     public ?string $replyingTo = null;
+
+    public ?string $reportingCommentId = null;
+
+    public string $reportReason = '';
+
+    public string $reportDetails = '';
 
     public function mount(Lesson $lesson): void
     {
@@ -101,10 +109,37 @@ class LessonComments extends Component
         $this->dispatch('toast', type: 'success', message: 'Commentaire supprimé.');
     }
 
-    public function report(string $commentId): void
+    public function startReport(string $commentId): void
     {
         $comment = $this->findComment($commentId);
         Gate::authorize('report', $comment);
+
+        $this->reportingCommentId = $comment->id;
+        $this->reportReason = '';
+        $this->reportDetails = '';
+        $this->resetValidation(['reportReason', 'reportDetails', 'report']);
+    }
+
+    public function cancelReport(): void
+    {
+        $this->resetReportForm();
+    }
+
+    public function report(): void
+    {
+        $validated = $this->validate([
+            'reportingCommentId' => ['required', 'uuid'],
+            'reportReason' => ['required', Rule::in(array_keys(config('comments.report_reasons')))],
+            'reportDetails' => ['nullable', 'string', 'max:500'],
+        ]);
+        $comment = $this->findComment($validated['reportingCommentId']);
+        Gate::authorize('report', $comment);
+
+        $reason = config('comments.report_reasons.'.$validated['reportReason']);
+
+        if ($validated['reportReason'] === 'other' && filled($validated['reportDetails'])) {
+            $reason .= ' — '.$validated['reportDetails'];
+        }
 
         $report = CommentReport::query()->firstOrCreate(
             [
@@ -113,7 +148,7 @@ class LessonComments extends Component
             ],
             [
                 'organization_id' => $comment->organization_id,
-                'reason' => 'spam',
+                'reason' => $reason,
             ],
         );
 
@@ -123,6 +158,7 @@ class LessonComments extends Component
             ]);
         }
 
+        $this->resetReportForm();
         $this->dispatch('toast', type: 'success', message: 'Commentaire signalé.');
     }
 
@@ -132,10 +168,19 @@ class LessonComments extends Component
         Gate::authorize('view', $lesson);
 
         $comments = Comment::query()
+            ->withTrashed()
             ->where('lesson_id', $lesson->id)
             ->whereNull('parent_id')
-            ->where('status', CommentStatus::Visible)
-            ->withTrashed()
+            ->where(function (Builder $query): void {
+                $query->where(function (Builder $visible): void {
+                    $visible->whereNull('deleted_at')
+                        ->where('status', CommentStatus::Visible);
+                })->orWhere(function (Builder $deleted): void {
+                    $deleted->whereNotNull('deleted_at')
+                        ->whereHas('replies', fn (Builder $replies) => $replies
+                            ->where('status', CommentStatus::Visible));
+                });
+            })
             ->with([
                 'user',
                 'replies' => fn (HasMany $query) => $query
@@ -176,6 +221,14 @@ class LessonComments extends Component
         }
 
         RateLimiter::hit($key, 60);
+    }
+
+    private function resetReportForm(): void
+    {
+        $this->reportingCommentId = null;
+        $this->reportReason = '';
+        $this->reportDetails = '';
+        $this->resetValidation(['reportReason', 'reportDetails', 'report']);
     }
 
     private function user(): User
