@@ -50,6 +50,9 @@ class User extends Authenticatable
         return $this->hasMany(Course::class, 'owner_id');
     }
 
+    /**
+     * @return BelongsToMany<Course, $this>
+     */
     public function enrolledCourses(): BelongsToMany
     {
         return $this->belongsToMany(Course::class, 'enrollments')->withTimestamps();

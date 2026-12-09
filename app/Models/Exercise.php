@@ -23,6 +23,9 @@ class Exercise extends Model
     /** @use HasFactory<ExerciseFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
+    /**
+     * @return BelongsTo<Lesson, $this>
+     */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);

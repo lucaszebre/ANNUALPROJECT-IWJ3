@@ -4,6 +4,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
@@ -31,10 +32,14 @@ Route::middleware('auth')->group(function (): void {
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
 
+        Route::get('/mes-apprentissages', LearningController::class)->name('learning');
+
         Route::get('/lessons/{lesson}', [LessonPageController::class, 'show'])
             ->name('lessons.show');
         Route::post('/lessons/{lesson}/complete', [LessonPageController::class, 'complete'])
             ->name('lessons.complete');
+        Route::delete('/lessons/{lesson}/complete', [LessonPageController::class, 'uncomplete'])
+            ->name('lessons.uncomplete');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
