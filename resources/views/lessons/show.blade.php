@@ -37,7 +37,7 @@
                             </video>
 
                             <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
-                                <div class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
+                                <div data-player-timeline class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
                                     <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40"></div>
                                     <div class="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-emerald-400"
                                         :style="{ width: duration > 0 ? (currentTime / duration * 100) + '%' : '0%' }"></div>
