@@ -31,7 +31,7 @@ beforeEach(function () {
     $this->student->enrolledCourses()->attach($this->course);
 });
 
-it('hides executable markup for review and renders it escaped to moderators', function () {
+it('allows code examples and renders markup escaped for moderators', function () {
     $payload = '<script>alert(1)</script>';
 
     Livewire::actingAs($this->student)
@@ -39,16 +39,16 @@ it('hides executable markup for review and renders it escaped to moderators', fu
         ->set('body', $payload)
         ->call('postComment')
         ->assertHasNoErrors()
-        ->assertDontSee($payload);
+        ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false);
 
     $comment = Comment::query()->sole();
 
     expect($comment->body)->toBe($payload)
-        ->and($comment->status)->toBe(CommentStatus::Hidden);
+        ->and($comment->status)->toBe(CommentStatus::Visible);
 
     Livewire::actingAs($this->teacher)
         ->test(CommentModeration::class, ['lesson' => $this->lesson])
-        ->assertSee($payload)
+        ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
         ->assertDontSee($payload, false);
 });
 
@@ -170,7 +170,7 @@ it('records a report once for another user comment', function () {
     expect($comment->refresh()->status)->toBe(CommentStatus::Visible);
 
     expect(CommentReport::query()->sole())
-        ->reason->toBe('Contenu inapproprié')
+        ->reason->toBe('inappropriate')
         ->user_id->toBe($this->student->id);
 
     Livewire::actingAs($this->student)
@@ -193,7 +193,8 @@ it('allows a reporter to add optional details when choosing other', function () 
         ->assertHasNoErrors();
 
     expect($comment->reports()->sole()->reason)
-        ->toBe('Autre — Ce message divulgue des informations personnelles.');
+        ->toBe('other')
+        ->and($comment->reports()->sole()->details)->toBe('Ce message divulgue des informations personnelles.');
 });
 
 it('requires a valid reason when submitting a report', function () {
@@ -222,7 +223,7 @@ it('allows a student to report a teacher reply', function () {
 
     expect($reply->reports()->sole())
         ->user_id->toBe($this->student->id)
-        ->reason->toBe('Spam ou publicité');
+        ->reason->toBe('spam')
 });
 
 it('paginates top-level comments', function () {
@@ -290,9 +291,10 @@ it('lets moderators approve, hide, and delete comments with open reports', funct
 
     $moderation->call('keepHidden', $reported->id)
         ->assertHasNoErrors()
-        ->assertSee($reported->body);
+        ->assertDontSee($reported->body);
 
-    expect($reported->refresh()->status)->toBe(CommentStatus::Hidden);
+    expect($reported->refresh()->status)->toBe(CommentStatus::Hidden)
+        ->and($report->refresh()->resolved_at)->not->toBeNull();
 
     $moderation->call('deleteComment', $reported->id)
         ->assertHasNoErrors()
