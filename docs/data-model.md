@@ -518,7 +518,7 @@ Quotas are two columns on `organizations` rather than a separate 1-to-1 table: t
 | A lesson is locked until its prerequisites are validated | `LessonPolicy::view` checks prerequisites against `lesson_completions` |
 | Prerequisites cannot form a cycle | `PrerequisiteGraph` service, in a locked transaction, plus a unique `(lesson_id, prerequisite_id)` and a `CHECK (lesson_id <> prerequisite_id)` |
 | Submitted code only runs in an isolated sandbox | Only the `RunSubmission` job executes code, in an ephemeral Docker container (#28) |
-| Comments follow moderation rules | `StoreCommentRequest` validation + content filter, `status`, `comment_reports`, `SoftDeletes` |
+| Comments follow moderation rules | `LessonComments` validation + configurable content filter, `status`, `comment_reports` (`reason` key + optional `details`), `moderation_reviewed_at`, `SoftDeletes` |
 | Teachers only edit their own courses, unless admin | `CoursePolicy::update`: `owner_id` or admin role in `memberships` |
 | An organisation's data is never reachable from another one | `BelongsToOrganization` global scope, organisation middleware, scoped `exists` validation, feature tests |
 | Each organisation has quotas | Quota columns on `organizations`, checked before upload and before dispatching `RunSubmission` |
