@@ -4,6 +4,8 @@ document.addEventListener('alpine:init', () => {
         error: false,
         nativePlayback: false,
         reloadedAfterForbidden: false,
+        initialTimecode: null,
+        updateTimeline: null,
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -12,6 +14,55 @@ document.addEventListener('alpine:init', () => {
             if (!source || !video) {
                 this.error = true;
                 return;
+            }
+
+            this.updateTimeline = () => {
+                const timeline = this.$el.querySelector('[data-player-timeline]');
+                if (!timeline) {
+                    return;
+                }
+
+                const duration = video.duration;
+                const hasDuration = Number.isFinite(duration) && duration > 0;
+                if (!hasDuration) {
+                    return;
+                }
+
+                timeline.hidden = false;
+
+                timeline.querySelectorAll('[data-timecode]').forEach((marker) => {
+                    const timecode = Number(marker.dataset.timecode);
+                    const isWithinDuration = Number.isFinite(timecode)
+                        && timecode >= 0
+                        && timecode <= duration;
+
+                    marker.hidden = !isWithinDuration;
+                    if (isWithinDuration) {
+                        marker.style.left = `${Math.min((timecode / duration) * 100, 100)}%`;
+                    }
+                });
+            };
+            video.addEventListener('loadedmetadata', this.updateTimeline);
+            video.addEventListener('durationchange', this.updateTimeline);
+            if (video.readyState >= 1) {
+                this.updateTimeline();
+            }
+
+            const requestedTime = new URLSearchParams(window.location.search).get('t');
+            if (requestedTime !== null && /^\d+$/.test(requestedTime)) {
+                this.initialTimecode = Number(requestedTime);
+                const seekToRequestedTime = () => {
+                    if (Number.isFinite(video.duration)) {
+                        this.seek(this.initialTimecode);
+                        video.removeEventListener('loadedmetadata', seekToRequestedTime);
+                        video.removeEventListener('durationchange', seekToRequestedTime);
+                    }
+                };
+                video.addEventListener('loadedmetadata', seekToRequestedTime);
+                video.addEventListener('durationchange', seekToRequestedTime);
+                if (video.readyState >= 1) {
+                    seekToRequestedTime();
+                }
             }
 
             try {
@@ -104,8 +155,45 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        captureCurrentTime() {
+            const currentTime = this.$refs.video.currentTime;
+
+            if (Number.isFinite(currentTime) && currentTime >= 0) {
+                this.$dispatch('lesson-player-current-time', {
+                    seconds: Math.floor(currentTime),
+                });
+
+                const form = document.querySelector('[data-lesson-comment-form]');
+                form?.scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'center',
+                });
+                document.querySelector('#comment-body')?.focus({ preventScroll: true });
+            }
+        },
+
+        seek(seconds) {
+            const video = this.$refs.video;
+            const requested = Number(seconds);
+
+            if (!Number.isFinite(requested) || requested < 0) {
+                return;
+            }
+
+            video.currentTime = Number.isFinite(video.duration)
+                ? Math.min(requested, video.duration)
+                : requested;
+            this.$el.scrollIntoView({
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                block: 'center',
+            });
+        },
+
         destroy() {
             this.hls?.destroy();
+            this.$refs.video?.removeEventListener('loadedmetadata', this.updateTimeline);
+            this.$refs.video?.removeEventListener('durationchange', this.updateTimeline);
         },
     }));
+
 });

@@ -30,6 +30,8 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
+        Route::view('/teaching/comments/unanswered', 'teaching.unanswered-comments')
+            ->name('teaching.comments.unanswered');
 
         Route::get('/lessons/{lesson}', [LessonPageController::class, 'show'])
             ->name('lessons.show');

@@ -28,6 +28,8 @@ class LessonComments extends Component
 
     public string $body = '';
 
+    public ?int $timecodeSeconds = null;
+
     public string $replyBody = '';
 
     public ?string $replyingTo = null;
@@ -42,6 +44,32 @@ class LessonComments extends Component
     {
         Gate::authorize('view', $lesson);
         $this->lessonId = $lesson->id;
+
+        $targetId = request()->query('comment');
+        if (! is_string($targetId)) {
+            return;
+        }
+
+        $target = Comment::query()
+            ->where('lesson_id', $lesson->id)
+            ->whereNull('parent_id')
+            ->where('status', CommentStatus::Visible)
+            ->whereKey($targetId)
+            ->first();
+
+        if ($target !== null) {
+            $preceding = $this->commentsQuery($lesson)
+                ->where(function (Builder $query) use ($target): void {
+                    $query->where('created_at', '>', $target->created_at)
+                        ->orWhere(function (Builder $sameTimestamp) use ($target): void {
+                            $sameTimestamp->where('created_at', $target->created_at)
+                                ->where('id', '>', $target->id);
+                        });
+                })
+                ->count();
+
+            $this->setPage(intdiv($preceding, 10) + 1);
+        }
     }
 
     public function postComment(CommentContentFilter $filter): void
@@ -50,17 +78,21 @@ class LessonComments extends Component
         Gate::authorize('create', [Comment::class, $lesson]);
         $validated = $this->validate([
             'body' => ['required', 'string', 'max:5000'],
+            'timecodeSeconds' => ['nullable', 'integer', 'min:0'],
         ]);
+        $this->validateTimecode($lesson, $validated['timecodeSeconds']);
         $this->enforceRateLimit('body');
 
         $flagged = $filter->isFlagged($validated['body'], config('comments.banned_words', []));
         $lesson->comments()->create([
             'user_id' => $this->user()->id,
             'body' => $validated['body'],
+            'timecode_seconds' => $validated['timecodeSeconds'],
             'status' => $flagged ? CommentStatus::Hidden : CommentStatus::Visible,
         ]);
 
         $this->body = '';
+        $this->timecodeSeconds = null;
         $this->resetPage();
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Commentaire envoyé pour modération.'
@@ -167,7 +199,30 @@ class LessonComments extends Component
         $lesson = $this->lesson();
         Gate::authorize('view', $lesson);
 
-        $comments = Comment::query()
+        $comments = $this->commentsQuery($lesson)
+            ->with([
+                'user',
+                'replies' => fn (HasMany $query) => $query
+                    ->where('status', CommentStatus::Visible)
+                    ->with('user')
+                    ->orderBy('created_at'),
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(10);
+
+        return view('livewire.lessons.lesson-comments', [
+            'lesson' => $lesson,
+            'comments' => $comments,
+        ]);
+    }
+
+    /**
+     * @return Builder<Comment>
+     */
+    private function commentsQuery(Lesson $lesson): Builder
+    {
+        return Comment::query()
             ->withTrashed()
             ->where('lesson_id', $lesson->id)
             ->whereNull('parent_id')
@@ -180,21 +235,22 @@ class LessonComments extends Component
                         ->whereHas('replies', fn (Builder $replies) => $replies
                             ->where('status', CommentStatus::Visible));
                 });
-            })
-            ->with([
-                'user',
-                'replies' => fn (HasMany $query) => $query
-                    ->where('status', CommentStatus::Visible)
-                    ->with('user')
-                    ->orderBy('created_at'),
-            ])
-            ->orderByDesc('created_at')
-            ->paginate(10);
+            });
+    }
 
-        return view('livewire.lessons.lesson-comments', [
-            'lesson' => $lesson,
-            'comments' => $comments,
-        ]);
+    private function validateTimecode(Lesson $lesson, ?int $seconds): void
+    {
+        if ($seconds === null) {
+            return;
+        }
+
+        $duration = $lesson->video?->duration_seconds;
+
+        if ($duration === null || $seconds > $duration) {
+            throw ValidationException::withMessages([
+                'timecodeSeconds' => 'Le timecode doit être compris dans la durée disponible de la vidéo.',
+            ]);
+        }
     }
 
     private function lesson(): Lesson

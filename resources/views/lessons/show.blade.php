@@ -20,16 +20,52 @@
             <div class="min-w-0 space-y-6">
                 <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
-                        <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
-                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
+                        <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer"
+                            x-on:lesson-player-current-time-request.window="captureCurrentTime()"
+                            x-on:lesson-player-seek.window="seek($event.detail.seconds)"
+                            data-playlist="{{ $lesson->video->playlistUrl() }}"
+                            data-lesson-player>
+                            <video x-ref="video" data-lesson-video class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track kind="subtitles" label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
                                 @endif
                             </video>
+                            <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
+                                @can('create', [\App\Models\Comment::class, $lesson])
+                                    <div class="flex justify-start">
+                                        <button type="button" x-on:click="$dispatch('lesson-player-current-time-request')"
+                                            class="pointer-events-auto rounded-field bg-black/75 px-3 py-2 text-xs font-semibold text-white shadow hover:bg-black/90">
+                                            Commenter à l’instant actuel
+                                        </button>
+                                    </div>
+                                @endcan
+                            </div>
+                            @if ($markers->isNotEmpty())
+                                @php($videoDuration = $lesson->video->duration_seconds)
+                                <div data-player-timeline
+                                    class="pointer-events-none absolute inset-x-4 bottom-12 z-10"
+                                    @if ($videoDuration === null || $videoDuration <= 0) hidden @endif>
+                                    <p class="sr-only">Repères des commentaires sur la vidéo</p>
+                                    <div class="relative h-8" role="group" aria-label="Repères des commentaires sur la vidéo">
+                                        <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-black/40 shadow"></div>
+                                        @foreach ($markers as $timecode => $timecodedComments)
+                                            @php($seconds = (int) $timecode)
+                                            @php($position = $videoDuration > 0 ? min(($seconds / $videoDuration) * 100, 100) : 0)
+                                            <button type="button"
+                                                data-timecode="{{ $seconds }}"
+                                                style="left: {{ $position }}%"
+                                                x-on:click="$dispatch('lesson-player-seek', { seconds: {{ $seconds }} })"
+                                                class="pointer-events-auto absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
+                                                aria-label="Aller à {{ gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds) }}{{ $timecodedComments->count() > 1 ? ' ('.$timecodedComments->count().' commentaires)' : '' }}">
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                             <div
-                                class="absolute bottom-16 right-3"
+                                class="absolute right-3 top-3"
                                 x-show="!nativePlayback"
                                 x-cloak
                             >
@@ -61,6 +97,13 @@
                 </section>
 
                 @livewire('lessons.lesson-comments', ['lesson' => $lesson])
+
+                @can('viewUnansweredInbox', \App\Models\Comment::class)
+                    <a href="{{ route('teaching.comments.unanswered') }}"
+                        class="inline-flex text-sm font-semibold text-primary hover:underline">
+                        Voir les commentaires sans réponse
+                    </a>
+                @endcan
 
                 @can('moderateLesson', [\App\Models\Comment::class, $lesson])
                     @livewire('lessons.comment-moderation', ['lesson' => $lesson])

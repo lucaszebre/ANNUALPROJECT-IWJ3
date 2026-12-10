@@ -3,6 +3,7 @@
 use App\Enums\CommentStatus;
 use App\Livewire\Lessons\CommentModeration;
 use App\Livewire\Lessons\LessonComments;
+use App\Livewire\Teaching\UnansweredComments;
 use App\Models\Comment;
 use App\Models\CommentReport;
 use App\Models\Course;
@@ -10,6 +11,7 @@ use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Models\Video;
 use App\Support\CurrentOrganization;
 use Livewire\Livewire;
 
@@ -63,6 +65,116 @@ it('stores comments flagged by the filter as hidden', function () {
         ->assertDontSee('This contains bannedword.');
 
     expect(Comment::query()->sole()->status)->toBe(CommentStatus::Hidden);
+});
+
+it('stores a nullable timecode including zero', function () {
+    Video::factory()->ready()->for($this->lesson)->create(['duration_seconds' => 600]);
+
+    foreach ([null, 0, 15] as $seconds) {
+        $component = Livewire::actingAs($this->student)
+            ->test(LessonComments::class, ['lesson' => $this->lesson])
+            ->set('body', 'Question '.$seconds);
+
+        if ($seconds !== null) {
+            $component->set('timecodeSeconds', $seconds);
+        }
+
+        $component->call('postComment')->assertHasNoErrors();
+        expect(Comment::query()->where('body', 'Question '.$seconds)->sole()->timecode_seconds)
+            ->toBe($seconds);
+    }
+});
+
+it('rejects negative and out-of-range timecodes', function (int $seconds) {
+    Video::factory()->ready()->for($this->lesson)->create(['duration_seconds' => 600]);
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->set('body', 'Question hors durée')
+        ->set('timecodeSeconds', $seconds)
+        ->call('postComment')
+        ->assertHasErrors('timecodeSeconds');
+
+    expect(Comment::query()->count())->toBe(0);
+})->with([-1, 601]);
+
+it('allows a regular comment without video but rejects a submitted timecode', function () {
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->set('body', 'Question générale')
+        ->call('postComment')
+        ->assertHasNoErrors();
+
+    expect(Comment::query()->sole()->timecode_seconds)->toBeNull();
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->set('body', 'Question avec timecode')
+        ->set('timecodeSeconds', 1)
+        ->call('postComment')
+        ->assertHasErrors('timecodeSeconds');
+
+    expect(Comment::query()->count())->toBe(1);
+});
+
+it('shows only unanswered visible comments in the course teacher inbox', function () {
+    $comment = Comment::factory()->for($this->lesson)->for($this->student)->create([
+        'body' => 'Question sans réponse',
+        'timecode_seconds' => 15,
+    ]);
+
+    Livewire::actingAs($this->teacher)
+        ->test(UnansweredComments::class)
+        ->assertSee('Question sans réponse')
+        ->assertSee('00:15')
+        ->assertSee(route('lessons.show', [
+            'lesson' => $this->lesson,
+            't' => 15,
+            'comment' => $comment->id,
+        ]).'#comment-'.$comment->id);
+
+    $comment->replies()->create([
+        'organization_id' => $this->organization->id,
+        'lesson_id' => $this->lesson->id,
+        'user_id' => $this->teacher->id,
+        'body' => 'Réponse visible',
+        'status' => CommentStatus::Visible,
+    ]);
+
+    Livewire::actingAs($this->teacher)
+        ->test(UnansweredComments::class)
+        ->assertDontSee('Question sans réponse');
+});
+
+it('does not show comments from another organization in the inbox', function () {
+    $otherOrganization = Organization::factory()->create();
+    $otherComment = app(CurrentOrganization::class)->within($otherOrganization->id, function () use ($otherOrganization) {
+        $course = Course::factory()->published()->for($otherOrganization)->create([
+            'owner_id' => $this->teacher->id,
+        ]);
+        $lesson = Lesson::factory()->for($course)->create();
+
+        return Comment::factory()->for($lesson)->create([
+            'body' => 'Commentaire autre organisation',
+        ]);
+    });
+
+    Livewire::actingAs($this->teacher)
+        ->test(UnansweredComments::class)
+        ->assertDontSee($otherComment->body);
+});
+
+it('does not allow a student to open the unanswered comments inbox', function () {
+    Livewire::actingAs($this->student)
+        ->test(UnansweredComments::class)
+        ->assertForbidden();
+});
+
+it('renders the unanswered comments route for a teacher', function () {
+    $this->actingAs($this->teacher)
+        ->get(route('teaching.comments.unanswered'))
+        ->assertOk()
+        ->assertSee('Commentaires sans réponse');
 });
 
 it('rate limits comment submissions per user and lesson', function () {
