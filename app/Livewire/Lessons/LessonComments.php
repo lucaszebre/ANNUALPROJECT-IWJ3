@@ -94,6 +94,11 @@ class LessonComments extends Component
         $this->body = '';
         $this->timecodeSeconds = null;
         $this->resetPage();
+
+        if (! $flagged && $validated['timecodeSeconds'] !== null) {
+            $this->dispatch('comment-marker-added', seconds: $validated['timecodeSeconds']);
+        }
+
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Commentaire envoyé pour modération.'
             : 'Commentaire publié.');
