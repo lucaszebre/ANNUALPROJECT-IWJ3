@@ -188,13 +188,13 @@ it('allows a reporter to add optional details when choosing other', function () 
         ->test(LessonComments::class, ['lesson' => $this->lesson])
         ->call('startReport', $comment->id)
         ->set('reportReason', 'other')
-        ->set('reportDetails', 'Ce message divulgue des informations personnelles.')
+        ->set('reportDetails', str_repeat('x', 500))
         ->call('report')
         ->assertHasNoErrors();
 
     expect($comment->reports()->sole()->reason)
         ->toBe('other')
-        ->and($comment->reports()->sole()->details)->toBe('Ce message divulgue des informations personnelles.');
+        ->and($comment->reports()->sole()->details)->toBe(str_repeat('x', 500));
 });
 
 it('requires a valid reason when submitting a report', function () {
@@ -223,7 +223,7 @@ it('allows a student to report a teacher reply', function () {
 
     expect($reply->reports()->sole())
         ->user_id->toBe($this->student->id)
-        ->reason->toBe('spam')
+        ->reason->toBe('spam');
 });
 
 it('paginates top-level comments', function () {
@@ -338,4 +338,16 @@ it('keeps an automatically hidden comment in moderation after its reports are ig
 
     expect($comment->refresh()->status)->toBe(CommentStatus::Hidden)
         ->and($report->refresh()->resolved_at)->not->toBeNull();
+});
+
+
+it('does not offer replies on a deleted comment thread', function () {
+    $parent = Comment::factory()->for($this->lesson)->for($this->student)->create();
+    Comment::factory()->replyTo($parent)->for($this->teacher)->create();
+    $parent->delete();
+
+    Livewire::actingAs($this->teacher)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->assertSee('Ce commentaire a été supprimé.')
+        ->assertDontSee('wire:click="startReply');
 });
