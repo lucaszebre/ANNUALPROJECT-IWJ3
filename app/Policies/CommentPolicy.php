@@ -42,7 +42,7 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         if (! $lesson instanceof Lesson) {
             return false;
@@ -62,7 +62,7 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
             && app(LessonPolicy::class)->view($user, $lesson);
@@ -82,14 +82,14 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson && $this->moderateLesson($user, $lesson);
     }
 
     public function moderateLesson(User $user, Lesson $lesson): bool
     {
-        $course = $lesson->course()->first();
+        $course = $lesson->course;
 
         return $course instanceof Course && app(CoursePolicy::class)->canManageCourse($user, $course);
     }
