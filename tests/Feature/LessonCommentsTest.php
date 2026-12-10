@@ -342,7 +342,6 @@ it('keeps an automatically hidden comment in moderation after its reports are ig
         ->and($report->refresh()->resolved_at)->not->toBeNull();
 });
 
-
 it('does not offer replies on a deleted comment thread', function () {
     $parent = Comment::factory()->for($this->lesson)->for($this->student)->create();
     Comment::factory()->replyTo($parent)->for($this->teacher)->create();
