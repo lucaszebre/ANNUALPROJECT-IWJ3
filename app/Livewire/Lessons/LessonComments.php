@@ -47,6 +47,7 @@ class LessonComments extends Component
 
     public function postComment(CommentContentFilter $filter): void
     {
+        auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
         Gate::authorize('create', [Comment::class, $lesson]);
         $validated = $this->validate([
@@ -63,6 +64,7 @@ class LessonComments extends Component
 
         $this->body = '';
         $this->resetPage();
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Commentaire envoyé pour modération.'
             : 'Commentaire publié.');
@@ -88,6 +90,7 @@ class LessonComments extends Component
 
         $this->replyBody = '';
         $this->replyingTo = null;
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Réponse envoyée pour modération.'
             : 'Réponse publiée.');
@@ -137,7 +140,7 @@ class LessonComments extends Component
         $comment = $this->findComment($validated['reportingCommentId']);
         Gate::authorize('report', $comment);
 
-                $report = CommentReport::query()->firstOrCreate(
+        $report = CommentReport::query()->firstOrCreate(
             [
                 'comment_id' => $comment->id,
                 'user_id' => $this->user()->id,
