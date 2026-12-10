@@ -9,6 +9,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -29,7 +30,9 @@ class CommentModeration extends Component
     {
         $comment = $this->findComment($commentId);
         Gate::authorize('moderate', $comment);
-        $comment->update(['status' => CommentStatus::Visible]);
+        $comment->update(['status' => CommentStatus::Visible, 'moderation_reviewed_at' => now()]);
+        $this->resolveOpenReports($comment);
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Commentaire rendu visible.');
     }
@@ -38,7 +41,9 @@ class CommentModeration extends Component
     {
         $comment = $this->findComment($commentId);
         Gate::authorize('moderate', $comment);
-        $comment->update(['status' => CommentStatus::Hidden]);
+        $comment->update(['status' => CommentStatus::Hidden, 'moderation_reviewed_at' => now()]);
+        $this->resolveOpenReports($comment);
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Commentaire masqué.');
     }
@@ -48,7 +53,8 @@ class CommentModeration extends Component
         $comment = $this->findComment($commentId);
         Gate::authorize('moderate', $comment);
         $comment->delete();
-        $comment->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+        $this->resolveOpenReports($comment);
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Commentaire supprimé et signalements traités.');
     }
@@ -57,23 +63,33 @@ class CommentModeration extends Component
     {
         $comment = $this->findComment($commentId);
         Gate::authorize('moderate', $comment);
-        $comment->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+        $this->resolveOpenReports($comment);
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Signalements ignorés.');
     }
 
+    #[On('comments-updated')]
+    public function refreshModeration(): void
+    {
+        $this->resetPage('moderationPage');
+    }
+
     public function render(): View
     {
+        auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
         Gate::authorize('moderateLesson', [Comment::class, $lesson]);
 
         $comments = Comment::query()
             ->where('lesson_id', $lesson->id)
             ->where(function (Builder $query): void {
-                $query->where('status', CommentStatus::Hidden)
-                    ->orWhereHas('reports', fn (Builder $reports) => $reports->whereNull('resolved_at'));
+                $query->where(function (Builder $hidden): void {
+                    $hidden->where('status', CommentStatus::Hidden)
+                        ->whereNull('moderation_reviewed_at');
+                })->orWhereHas('reports', fn (Builder $reports) => $reports->whereNull('resolved_at'));
             })
-            ->with(['user', 'reports.user'])
+            ->with(['user', 'reports.user', 'lesson.course'])
             ->orderByDesc('created_at')
             ->paginate(10, pageName: 'moderationPage');
 
@@ -82,14 +98,22 @@ class CommentModeration extends Component
         ]);
     }
 
+    private function resolveOpenReports(Comment $comment): void
+    {
+        $comment->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
+    }
+
     private function lesson(): Lesson
     {
-        return Lesson::query()->findOrFail($this->lessonId);
+        return Lesson::query()->with('course')->findOrFail($this->lessonId);
     }
 
     private function findComment(string $commentId): Comment
     {
+        auth()->user()?->loadMissing('memberships');
+
         return Comment::query()
+            ->with('lesson.course')
             ->where('lesson_id', $this->lessonId)
             ->whereKey($commentId)
             ->firstOrFail();
