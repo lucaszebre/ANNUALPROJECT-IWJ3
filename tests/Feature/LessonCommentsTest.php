@@ -80,6 +80,11 @@ it('stores a nullable timecode including zero', function () {
         }
 
         $component->call('postComment')->assertHasNoErrors();
+
+        if ($seconds !== null) {
+            $component->assertDispatched('comment-marker-added', seconds: $seconds);
+        }
+
         expect(Comment::query()->where('body', 'Question '.$seconds)->sole()->timecode_seconds)
             ->toBe($seconds);
     }
