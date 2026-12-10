@@ -20,60 +20,78 @@
             <div class="min-w-0 space-y-6">
                 <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
-                        <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer"
+                        <div class="relative aspect-video bg-black"
+                            x-data="hlsLessonPlayer"
                             x-on:lesson-player-current-time-request.window="captureCurrentTime()"
                             x-on:lesson-player-seek.window="seek($event.detail.seconds)"
+                            x-on:comment-marker-added.window="addMarker($event.detail.seconds)"
                             data-playlist="{{ $lesson->video->playlistUrl() }}"
                             data-lesson-player>
-                            <video x-ref="video" data-lesson-video class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
-                                @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                            <video x-ref="video" data-lesson-video class="h-full w-full" playsinline preload="metadata"
+                                aria-label="Vidéo de la leçon">
+                                @if (\\Illuminate\\Support\\Facades\\Route::has('videos.subtitles') && $lesson->video->transcript_status === \\App\\Enums\\TranscriptStatus::Ready)
                                     <track kind="subtitles" label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
                                 @endif
                             </video>
-                            <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
-                                @can('create', [\App\Models\Comment::class, $lesson])
+
+                            <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
+                                @if ($markers->isNotEmpty())
+                                    <div x-ref="markers" class="relative mb-2 h-5" aria-label="Repères des commentaires">
+                                        @foreach ($markers as $timecode => $timecodedComments)
+                                            @php($seconds = (int) $timecode)
+                                            <button type="button" data-timecode="{{ $seconds }}"
+                                                data-comment-count="{{ $timecodedComments->count() }}"
+                                                style="left: {{ $lesson->video->duration_seconds > 0 ? min(($seconds / $lesson->video->duration_seconds) * 100, 100) : 0 }}%"
+                                                x-on:click.stop="seek({{ $seconds }})"
+                                                class="pointer-events-auto absolute top-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
+                                                aria-label="Aller à {{ gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds) }}{{ $timecodedComments->count() > 1 ? ' ('.$timecodedComments->count().' commentaires)' : '' }}">
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <div x-ref="markers" class="relative mb-2 h-1" aria-label="Repères des commentaires"></div>
+                                @endif
+
+                                <div class="relative h-5">
+                                    <input x-ref="timeline" type="range" min="0" max="0" step="0.1" value="0"
+                                        x-on:input="seekTo($event.target.value)"
+                                        class="pointer-events-auto absolute inset-0 h-5 w-full cursor-pointer accent-emerald-500"
+                                        aria-label="Position dans la vidéo">
+                                </div>
+                                <div class="mt-2 flex items-center justify-between gap-3 text-xs">
+                                    <div class="flex items-center gap-3">
+                                        <button type="button" x-on:click="togglePlayback()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isPlaying ? 'Pause' : 'Lecture'" aria-label="Lecture ou pause"></button>
+                                        <span><span x-text="formatTime(currentTime)">0:00</span> / <span x-text="formatTime(duration)">0:00</span></span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" x-on:click="toggleMute()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isMuted ? 'Activer le son' : 'Couper le son'"></button>
+                                        <label class="sr-only" for="video-quality">Qualité vidéo</label>
+                                        <select id="video-quality" x-ref="quality" x-on:change="changeQuality"
+                                            x-show="!nativePlayback"
+                                            class="pointer-events-auto max-w-28 rounded bg-black/80 px-2 py-1 text-xs text-white"
+                                            aria-label="Qualité vidéo">
+                                            <option value="-1">Automatique</option>
+                                        </select>
+                                        <button type="button" x-on:click="toggleFullscreen()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20">Plein écran</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            @can('create', [\\App\\Models\\Comment::class, $lesson])
+                                <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
                                     <div class="flex justify-start">
                                         <button type="button" x-on:click="$dispatch('lesson-player-current-time-request')"
                                             class="pointer-events-auto rounded-field bg-black/75 px-3 py-2 text-xs font-semibold text-white shadow hover:bg-black/90">
                                             Commenter à l’instant actuel
                                         </button>
                                     </div>
-                                @endcan
-                            </div>
-                            @if ($markers->isNotEmpty())
-                                @php($videoDuration = $lesson->video->duration_seconds)
-                                <div data-player-timeline
-                                    class="pointer-events-none absolute inset-x-4 bottom-12 z-10"
-                                    @if ($videoDuration === null || $videoDuration <= 0) hidden @endif>
-                                    <p class="sr-only">Repères des commentaires sur la vidéo</p>
-                                    <div class="relative h-8" role="group" aria-label="Repères des commentaires sur la vidéo">
-                                        <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-black/40 shadow"></div>
-                                        @foreach ($markers as $timecode => $timecodedComments)
-                                            @php($seconds = (int) $timecode)
-                                            @php($position = $videoDuration > 0 ? min(($seconds / $videoDuration) * 100, 100) : 0)
-                                            <button type="button"
-                                                data-timecode="{{ $seconds }}"
-                                                style="left: {{ $position }}%"
-                                                x-on:click="$dispatch('lesson-player-seek', { seconds: {{ $seconds }} })"
-                                                class="pointer-events-auto absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
-                                                aria-label="Aller à {{ gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds) }}{{ $timecodedComments->count() > 1 ? ' ('.$timecodedComments->count().' commentaires)' : '' }}">
-                                            </button>
-                                        @endforeach
-                                    </div>
                                 </div>
-                            @endif
-                            <div
-                                class="absolute right-3 top-3"
-                                x-show="!nativePlayback"
-                                x-cloak
-                            >
-                                <label for="video-quality" class="sr-only">Qualité vidéo</label>
-                                <select id="video-quality" x-ref="quality" x-on:change="changeQuality" class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white" aria-label="Qualité vidéo">
-                                    <option value="-1">Automatique</option>
-                                </select>
-                            </div>
+                            @endcan
+
                             <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
                         </div>
                     @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
