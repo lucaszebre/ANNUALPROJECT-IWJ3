@@ -57,7 +57,7 @@ document.addEventListener('alpine:init', () => {
             }
 
             const requestedTime = new URLSearchParams(window.location.search).get('t');
-            if (requestedTime !== null && /^\\d+$/.test(requestedTime)) {
+            if (requestedTime !== null && /^\d+$/.test(requestedTime)) {
                 this.initialTimecode = Number(requestedTime);
                 const seekToRequestedTime = () => {
                     if (Number.isFinite(video.duration) && video.duration > 0) {
