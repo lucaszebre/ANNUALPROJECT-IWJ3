@@ -16,10 +16,10 @@ it('flags comments containing an excessive number of links', function () {
         ->and($filter->isFlagged('https://a.test et https://b.test'))->toBeFalse();
 });
 
-it('flags executable markup without flagging ordinary HTML examples', function () {
+it('does not hide code examples because comment output is escaped by Blade', function () {
     $filter = new CommentContentFilter;
 
-    expect($filter->isFlagged('<script>alert(1)</script>'))->toBeTrue()
-        ->and($filter->isFlagged('<img src=x onerror=alert(1)>'))->toBeTrue()
+    expect($filter->isFlagged('<script>alert(1)</script>'))->toBeFalse()
+        ->and($filter->isFlagged('<img src=x onerror=alert(1)>'))->toBeFalse()
         ->and($filter->isFlagged('Pour un titre, on utilise <h1>.'))->toBeFalse();
 });
