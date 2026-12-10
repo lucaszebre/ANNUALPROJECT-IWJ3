@@ -169,9 +169,10 @@ it('records a report once for another user comment', function () {
 
     expect($comment->refresh()->status)->toBe(CommentStatus::Visible);
 
-    expect(CommentReport::query()->sole())
-        ->reason->toBe('inappropriate')
-        ->user_id->toBe($this->student->id);
+    $report = CommentReport::query()->sole();
+
+    expect($report->reason)->toBe('inappropriate')
+        ->and($report->user_id)->toBe($this->student->id);
 
     Livewire::actingAs($this->student)
         ->test(LessonComments::class, ['lesson' => $this->lesson])
@@ -221,9 +222,10 @@ it('allows a student to report a teacher reply', function () {
         ->call('report')
         ->assertHasNoErrors();
 
-    expect($reply->reports()->sole())
-        ->user_id->toBe($this->student->id)
-        ->reason->toBe('spam');
+    $report = $reply->reports()->sole();
+
+    expect($report->user_id)->toBe($this->student->id)
+        ->and($report->reason)->toBe('spam');
 });
 
 it('paginates top-level comments', function () {
@@ -349,5 +351,7 @@ it('does not offer replies on a deleted comment thread', function () {
     Livewire::actingAs($this->teacher)
         ->test(LessonComments::class, ['lesson' => $this->lesson])
         ->assertSee('Ce commentaire a été supprimé.')
-        ->assertDontSee('wire:click="startReply');
+        ->assertDontSee('wire:click="startReply')
+        ->call('startReply', $parent->id)
+        ->assertForbidden();
 });
