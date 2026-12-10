@@ -29,7 +29,7 @@
                             data-lesson-player>
                             <video x-ref="video" data-lesson-video class="h-full w-full" playsinline preload="metadata"
                                 aria-label="Vidéo de la leçon">
-                                @if (\\Illuminate\\Support\\Facades\\Route::has('videos.subtitles') && $lesson->video->transcript_status === \\App\\Enums\\TranscriptStatus::Ready)
+                                @if (\Illuminate\\Support\\Facades\\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\\Enums\\TranscriptStatus::Ready)
                                     <track kind="subtitles" label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
@@ -81,7 +81,7 @@
                                 </div>
                             </div>
 
-                            @can('create', [\\App\\Models\\Comment::class, $lesson])
+                            @can('create', [\App\\Models\\Comment::class, $lesson])
                                 <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
                                     <div class="flex justify-start">
                                         <button type="button" x-on:click="$dispatch('lesson-player-current-time-request')"
