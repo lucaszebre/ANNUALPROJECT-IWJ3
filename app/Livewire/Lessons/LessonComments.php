@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -105,6 +106,7 @@ class LessonComments extends Component
         $comment = $this->findComment($commentId);
         Gate::authorize('delete', $comment);
         $comment->delete();
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Commentaire supprimé.');
     }
@@ -135,20 +137,15 @@ class LessonComments extends Component
         $comment = $this->findComment($validated['reportingCommentId']);
         Gate::authorize('report', $comment);
 
-        $reason = config('comments.report_reasons.'.$validated['reportReason']);
-
-        if ($validated['reportReason'] === 'other' && filled($validated['reportDetails'])) {
-            $reason .= ' — '.$validated['reportDetails'];
-        }
-
-        $report = CommentReport::query()->firstOrCreate(
+                $report = CommentReport::query()->firstOrCreate(
             [
                 'comment_id' => $comment->id,
                 'user_id' => $this->user()->id,
             ],
             [
                 'organization_id' => $comment->organization_id,
-                'reason' => $reason,
+                'reason' => $validated['reportReason'],
+                'details' => $validated['reportReason'] === 'other' ? ($validated['reportDetails'] ?: null) : null,
             ],
         );
 
@@ -159,11 +156,19 @@ class LessonComments extends Component
         }
 
         $this->resetReportForm();
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: 'Commentaire signalé.');
+    }
+
+    #[On('comments-updated')]
+    public function refreshComments(): void
+    {
+        $this->resetPage();
     }
 
     public function render(): View
     {
+        auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
         Gate::authorize('view', $lesson);
 
@@ -183,9 +188,10 @@ class LessonComments extends Component
             })
             ->with([
                 'user',
+                'lesson.course',
                 'replies' => fn (HasMany $query) => $query
                     ->where('status', CommentStatus::Visible)
-                    ->with('user')
+                    ->with(['user', 'lesson.course'])
                     ->orderBy('created_at'),
             ])
             ->orderByDesc('created_at')
@@ -199,12 +205,15 @@ class LessonComments extends Component
 
     private function lesson(): Lesson
     {
-        return Lesson::query()->findOrFail($this->lessonId);
+        return Lesson::query()->with('course')->findOrFail($this->lessonId);
     }
 
     private function findComment(string $commentId): Comment
     {
+        auth()->user()?->loadMissing('memberships');
+
         return Comment::query()
+            ->with('lesson.course')
             ->where('lesson_id', $this->lessonId)
             ->whereKey($commentId)
             ->firstOrFail();
