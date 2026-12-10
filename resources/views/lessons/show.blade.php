@@ -37,28 +37,26 @@
                             </video>
 
                             <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
-                                @if ($markers->isNotEmpty())
-                                    <div x-ref="markers" class="relative mb-2 h-5" aria-label="Repères des commentaires">
+                                <div class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
+                                    <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40"></div>
+                                    <div class="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-emerald-400"
+                                        :style="{ width: duration > 0 ? (currentTime / duration * 100) + '%' : '0%' }"></div>
+                                    <input x-ref="timeline" type="range" min="0" max="0" step="0.1" value="0"
+                                        x-on:input="seekTo($event.target.value)"
+                                        class="pointer-events-auto absolute inset-0 z-10 h-5 w-full cursor-pointer opacity-0"
+                                        aria-label="Position dans la vidéo">
+                                    <div x-ref="markers" class="pointer-events-none absolute inset-0 z-20">
                                         @foreach ($markers as $timecode => $timecodedComments)
                                             @php($seconds = (int) $timecode)
                                             <button type="button" data-timecode="{{ $seconds }}"
                                                 data-comment-count="{{ $timecodedComments->count() }}"
                                                 style="left: {{ $lesson->video->duration_seconds > 0 ? min(($seconds / $lesson->video->duration_seconds) * 100, 100) : 0 }}%"
                                                 x-on:click.stop="seek({{ $seconds }})"
-                                                class="pointer-events-auto absolute top-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
+                                                class="pointer-events-auto absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
                                                 aria-label="Aller à {{ gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds) }}{{ $timecodedComments->count() > 1 ? ' ('.$timecodedComments->count().' commentaires)' : '' }}">
                                             </button>
                                         @endforeach
                                     </div>
-                                @else
-                                    <div x-ref="markers" class="relative mb-2 h-1" aria-label="Repères des commentaires"></div>
-                                @endif
-
-                                <div class="relative h-5">
-                                    <input x-ref="timeline" type="range" min="0" max="0" step="0.1" value="0"
-                                        x-on:input="seekTo($event.target.value)"
-                                        class="pointer-events-auto absolute inset-0 h-5 w-full cursor-pointer accent-emerald-500"
-                                        aria-label="Position dans la vidéo">
                                 </div>
                                 <div class="mt-2 flex items-center justify-between gap-3 text-xs">
                                     <div class="flex items-center gap-3">
