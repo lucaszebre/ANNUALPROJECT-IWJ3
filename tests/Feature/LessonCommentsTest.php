@@ -47,7 +47,7 @@ it('allows code examples and renders markup escaped for moderators', function ()
         ->and($comment->status)->toBe(CommentStatus::Visible);
 
     Livewire::actingAs($this->teacher)
-        ->test(CommentModeration::class, ['lesson' => $this->lesson])
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
         ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
         ->assertDontSee($payload, false);
 });
@@ -352,5 +352,5 @@ it('does not offer replies on a deleted comment thread', function () {
         ->assertSee('Ce commentaire a été supprimé.')
         ->assertDontSee('wire:click="startReply')
         ->call('startReply', $parent->id)
-        ->assertForbidden();
+        ->assertNotFound();
 });
