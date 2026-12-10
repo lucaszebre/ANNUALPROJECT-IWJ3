@@ -6,8 +6,6 @@ use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
-use App\Http\Controllers\LessonController;
-use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\OrganizationSelectionController;
@@ -74,14 +72,6 @@ Route::middleware('auth')->group(function (): void {
         Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])
             ->whereUuid('lesson')->name('lessons.destroy');
 
-        Route::post('/courses/{course}/lessons', [LessonController::class, 'store'])
-            ->whereUuid('course')->name('lessons.store');
-        Route::put('/courses/{course}/lessons/order', [LessonOrderController::class, 'update'])
-            ->whereUuid('course')->name('lessons.reorder');
-        Route::put('/lessons/{lesson}', [LessonController::class, 'update'])
-            ->whereUuid('lesson')->name('lessons.update');
-        Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])
-            ->whereUuid('lesson')->name('lessons.destroy');
     });
 });
 
