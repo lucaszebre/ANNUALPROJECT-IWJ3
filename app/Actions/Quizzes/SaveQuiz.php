@@ -57,7 +57,9 @@ class SaveQuiz
                 }
             }
 
-            return $quiz->load('questions.choices');
+            $quiz->load('questions.choices');
+
+            return $quiz;
         });
     }
 }

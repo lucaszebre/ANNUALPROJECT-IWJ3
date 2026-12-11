@@ -53,7 +53,7 @@ class SubmitQuiz
             foreach ($questions as $question) {
                 $selectedIds = $answers[$question->id] ?? [];
 
-                if (! is_array($selectedIds) || count($selectedIds) === 0) {
+                if ($selectedIds === []) {
                     throw ValidationException::withMessages([
                         'answers' => 'Veuillez répondre à toutes les questions.',
                     ]);
