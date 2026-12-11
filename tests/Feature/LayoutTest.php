@@ -17,7 +17,9 @@ it('shows the student header with the organisation and the account menu', functi
     $user = User::factory()->create(['name' => 'Camille Dupont']);
     Membership::factory()->for(Organization::factory()->create(['name' => 'École du Web']))->for($user)->create();
 
-    $this->actingAs($user)->get(route('design-system'))
+    $this->actingAs($user)
+        ->withSession(['current_organization_id' => $user->memberships()->first()->organization_id])
+        ->get(route('design-system'))
         ->assertOk()
         ->assertSee('Mes apprentissages')
         ->assertSee('École du Web')
@@ -27,11 +29,27 @@ it('shows the student header with the organisation and the account menu', functi
         ->assertDontSee('Mes cours');
 });
 
+it('shows the selected organisation rather than the first membership', function () {
+    $user = User::factory()->create();
+    $first = Organization::factory()->create(['name' => 'Organisation A']);
+    $selected = Organization::factory()->create(['name' => 'Organisation B']);
+    Membership::factory()->for($first)->for($user)->create();
+    Membership::factory()->for($selected)->for($user)->create();
+
+    $this->actingAs($user)->withSession(['current_organization_id' => $selected->id])
+        ->get(route('design-system'))
+        ->assertOk()
+        ->assertSee('Organisation B')
+        ->assertDontSee('Organisation A');
+});
+
 it('adds the teaching link for teachers', function () {
     $user = User::factory()->create();
-    Membership::factory()->teacher()->for($user)->create();
+    $membership = Membership::factory()->teacher()->for($user)->create();
 
-    $this->actingAs($user)->get(route('design-system'))
+    $this->actingAs($user)
+        ->withSession(['current_organization_id' => $membership->organization_id])
+        ->get(route('design-system'))
         ->assertOk()
         ->assertSee('Mes cours')
         ->assertDontSee('Administration');
