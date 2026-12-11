@@ -9,14 +9,14 @@
                     <p class="text-sm font-semibold">{{ $comment->user->name }}</p>
                     <p class="mt-2 whitespace-pre-wrap text-sm">{{ $comment->body }}</p>
                     <p class="mt-2 text-xs text-muted">
-                        Statut : {{ $comment->status->value === 'hidden' ? 'masqué' : 'visible' }}
+                        Statut : {{ $comment->status === \App\Enums\CommentStatus::Hidden ? 'masqué' : 'visible' }}
                     </p>
 
                     @if ($comment->reports->isNotEmpty())
                         <ul class="mt-3 space-y-1 text-sm text-muted">
                             @foreach ($comment->reports as $report)
                                 <li wire:key="report-{{ $report->id }}">
-                                    Signalé par {{ $report->user->name }} : {{ config('comments.report_reasons.'.$report->reason, $report->reason) }}
+                                    Signalé par {{ $report->user->name }} : {{ config('comments.report_reasons.'.$report->reason, $report->reason) }}@if ($report->details) — {{ $report->details }}@endif
                                     @if ($report->resolved_at)
                                         <span>(traité)</span>
                                     @endif
@@ -26,11 +26,11 @@
                     @endif
 
                     <div class="mt-4 flex flex-wrap gap-3">
-                        @if ($comment->status->value === 'hidden')
+                        @if ($comment->status === \App\Enums\CommentStatus::Hidden)
                             <button type="button" wire:click="approve('{{ $comment->id }}')"
                                 class="text-xs font-semibold text-primary hover:underline">Rendre visible</button>
                         @endif
-                        @if ($comment->status->value !== 'hidden')
+                        @if ($comment->status !== \App\Enums\CommentStatus::Hidden)
                             <button type="button" wire:click="keepHidden('{{ $comment->id }}')"
                                 class="text-xs font-semibold text-muted hover:underline">Masquer</button>
                         @endif

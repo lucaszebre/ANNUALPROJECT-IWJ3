@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CourseStatus $status
  * @property CourseLevel $level
  * @property CoverTone $cover_tone
+ * @property-read int $lessons_count when loaded with withCount('lessons')
  */
 #[Fillable([
     'organization_id', 'owner_id', 'category_id', 'title', 'slug', 'description', 'status', 'published_at',

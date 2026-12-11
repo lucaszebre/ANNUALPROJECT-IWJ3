@@ -292,4 +292,101 @@ document.addEventListener('alpine:init', () => {
             video?.removeEventListener('volumechange', this.updateTimeline);
         },
     }));
+
+    const csrf = () => document.querySelector('meta[name="csrf-token"]').content;
+
+    async function postJson(url, body) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf() },
+            body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(Object.values(data.errors ?? {})[0]?.[0] ?? data.message ?? 'Une erreur est survenue.');
+        }
+        return data;
+    }
+
+    Alpine.data('markdownEditor', (previewUrl) => ({
+        tab: 'write',
+        html: '',
+        loading: false,
+
+        async preview() {
+            this.tab = 'preview';
+            this.loading = true;
+            try {
+                this.html = (await postJson(previewUrl, { content: this.$refs.source.value })).html;
+            } catch {
+                this.html = '<p>Aperçu indisponible.</p>';
+            } finally {
+                this.loading = false;
+            }
+        },
+    }));
+
+    Alpine.data('lessonVideoUpload', (config) => ({
+        status: config.status,       // null | uploaded | processing | ready | failed
+        language: 'fr',
+        uploading: false,
+        progress: 0,
+        error: null,
+        timer: null,
+
+        init() {
+            if (['uploaded', 'processing'].includes(this.status)) this.poll();
+        },
+
+        async upload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            this.error = null;
+            this.uploading = true;
+            this.progress = 0;
+
+            try {
+                // 1. Signed URL, 2. PUT straight to S3, 3. create the video + queue transcoding.
+                const target = await postJson(config.uploadUrl, { mime_type: file.type, size: file.size });
+                await this.put(target, file);
+                this.status = (await postJson(config.storeUrl, { language: this.language })).status;
+                this.poll();
+            } catch (e) {
+                this.error = e.message;
+            } finally {
+                this.uploading = false;
+                event.target.value = '';
+            }
+        },
+
+        put(target, file) {
+            return new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest(); // fetch has no upload progress
+                xhr.open(target.method, target.url);
+                Object.entries(target.headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+                xhr.upload.onprogress = (e) => {
+                    if (e.lengthComputable) this.progress = Math.round((e.loaded / e.total) * 100);
+                };
+                xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error('Le stockage a refusé la vidéo.')));
+                xhr.onerror = () => reject(new Error('Impossible de joindre le stockage.'));
+                xhr.send(file);
+            });
+        },
+
+        poll() {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(async () => {
+                try {
+                    const response = await fetch(config.statusUrl, { headers: { Accept: 'application/json' } });
+                    if (response.ok) this.status = (await response.json()).status;
+                } catch {}
+                if (['uploaded', 'processing'].includes(this.status)) this.poll();
+            }, 5000);
+        },
+
+        destroy() {
+            clearTimeout(this.timer);
+        },
+    }));
 });

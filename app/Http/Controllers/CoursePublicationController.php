@@ -16,7 +16,7 @@ class CoursePublicationController extends Controller
 
         $publish->handle($course);
 
-        return back()->with('status', 'Cours publié.');
+        return back()->with('toast', 'Cours publié.');
     }
 
     public function destroy(Course $course): RedirectResponse
@@ -25,6 +25,6 @@ class CoursePublicationController extends Controller
 
         $course->forceFill(['status' => CourseStatus::Draft, 'published_at' => null])->save();
 
-        return back()->with('status', 'Cours repassé en brouillon.');
+        return back()->with('toast', 'Cours repassé en brouillon.');
     }
 }

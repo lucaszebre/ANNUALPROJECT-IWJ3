@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -74,6 +75,7 @@ class LessonComments extends Component
 
     public function postComment(CommentContentFilter $filter): void
     {
+        auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
         Gate::authorize('create', [Comment::class, $lesson]);
         $validated = $this->validate([
@@ -99,6 +101,7 @@ class LessonComments extends Component
             $this->dispatch('comment-marker-added', seconds: $validated['timecodeSeconds']);
         }
 
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Commentaire envoyé pour modération.'
             : 'Commentaire publié.');
@@ -124,6 +127,7 @@ class LessonComments extends Component
 
         $this->replyBody = '';
         $this->replyingTo = null;
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: $flagged
             ? 'Réponse envoyée pour modération.'
             : 'Réponse publiée.');
@@ -142,6 +146,7 @@ class LessonComments extends Component
         $comment = $this->findComment($commentId);
         Gate::authorize('delete', $comment);
         $comment->delete();
+        $this->dispatch('comments-updated');
 
         $this->dispatch('toast', type: 'success', message: 'Commentaire supprimé.');
     }
@@ -172,12 +177,6 @@ class LessonComments extends Component
         $comment = $this->findComment($validated['reportingCommentId']);
         Gate::authorize('report', $comment);
 
-        $reason = config('comments.report_reasons.'.$validated['reportReason']);
-
-        if ($validated['reportReason'] === 'other' && filled($validated['reportDetails'])) {
-            $reason .= ' — '.$validated['reportDetails'];
-        }
-
         $report = CommentReport::query()->firstOrCreate(
             [
                 'comment_id' => $comment->id,
@@ -185,7 +184,8 @@ class LessonComments extends Component
             ],
             [
                 'organization_id' => $comment->organization_id,
-                'reason' => $reason,
+                'reason' => $validated['reportReason'],
+                'details' => $validated['reportReason'] === 'other' ? ($validated['reportDetails'] ?: null) : null,
             ],
         );
 
@@ -196,20 +196,29 @@ class LessonComments extends Component
         }
 
         $this->resetReportForm();
+        $this->dispatch('comments-updated');
         $this->dispatch('toast', type: 'success', message: 'Commentaire signalé.');
+    }
+
+    #[On('comments-updated')]
+    public function refreshComments(): void
+    {
+        // Re-render only; keep the current page.
     }
 
     public function render(): View
     {
+        auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
         Gate::authorize('view', $lesson);
 
         $comments = $this->commentsQuery($lesson)
             ->with([
                 'user',
+                'lesson.course',
                 'replies' => fn (HasMany $query) => $query
                     ->where('status', CommentStatus::Visible)
-                    ->with('user')
+                    ->with(['user', 'lesson.course'])
                     ->orderBy('created_at'),
             ])
             ->orderByDesc('created_at')
@@ -260,12 +269,15 @@ class LessonComments extends Component
 
     private function lesson(): Lesson
     {
-        return Lesson::query()->findOrFail($this->lessonId);
+        return Lesson::query()->with('course')->findOrFail($this->lessonId);
     }
 
     private function findComment(string $commentId): Comment
     {
+        auth()->user()?->loadMissing('memberships');
+
         return Comment::query()
+            ->with('lesson.course')
             ->where('lesson_id', $this->lessonId)
             ->whereKey($commentId)
             ->firstOrFail();

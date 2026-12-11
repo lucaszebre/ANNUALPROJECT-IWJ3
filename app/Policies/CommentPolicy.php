@@ -27,7 +27,7 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
             && app(LessonPolicy::class)->view($user, $lesson);
@@ -40,24 +40,25 @@ class CommentPolicy
 
     public function update(User $user, Comment $comment): bool
     {
-        return $comment->status === CommentStatus::Visible
+        return ! $comment->trashed()
+            && $comment->status === CommentStatus::Visible
             && $comment->user_id === $user->getKey()
             && $this->view($user, $comment);
     }
 
     public function reply(User $user, Comment $comment): bool
     {
-        if ($comment->parent_id !== null || $comment->status !== CommentStatus::Visible) {
+        if ($comment->trashed() || $comment->parent_id !== null || $comment->status !== CommentStatus::Visible) {
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         if (! $lesson instanceof Lesson) {
             return false;
         }
 
-        $course = $lesson->course()->first();
+        $course = $lesson->course;
 
         return $course instanceof Course
             && $user->roleIn($lesson->organization_id) === MemberRole::Teacher
@@ -71,7 +72,7 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
             && app(LessonPolicy::class)->view($user, $lesson);
@@ -79,7 +80,7 @@ class CommentPolicy
 
     public function report(User $user, Comment $comment): bool
     {
-        return $comment->deleted_at === null
+        return ! $comment->trashed()
             && $comment->status === CommentStatus::Visible
             && $comment->user_id !== $user->getKey()
             && $this->view($user, $comment);
@@ -91,14 +92,14 @@ class CommentPolicy
             return false;
         }
 
-        $lesson = $comment->lesson()->first();
+        $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson && $this->moderateLesson($user, $lesson);
     }
 
     public function moderateLesson(User $user, Lesson $lesson): bool
     {
-        $course = $lesson->course()->first();
+        $course = $lesson->course;
 
         return $course instanceof Course && app(CoursePolicy::class)->canManageCourse($user, $course);
     }
