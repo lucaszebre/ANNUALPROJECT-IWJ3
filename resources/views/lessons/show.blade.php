@@ -60,6 +60,12 @@
                     @endif
                 </section>
 
+                @livewire('lessons.lesson-comments', ['lesson' => $lesson])
+
+                @can('moderateLesson', [\App\Models\Comment::class, $lesson])
+                    @livewire('lessons.comment-moderation', ['lesson' => $lesson])
+                @endcan
+
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
                         @if (in_array($previousLesson->id, $lockedLessonIds, true))
