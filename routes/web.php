@@ -53,6 +53,10 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('lesson')
             ->name('lessons.quiz.store');
 
+        Route::post('/lessons/{lesson}/quiz/submit', [QuizController::class, 'submit'])
+            ->whereUuid('lesson')
+            ->name('lessons.quiz.submit');
+
         Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
