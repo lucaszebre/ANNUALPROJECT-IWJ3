@@ -166,7 +166,7 @@ class LessonComments extends Component
     #[On('comments-updated')]
     public function refreshComments(): void
     {
-        $this->resetPage();
+        // Re-render only; keep the current page.
     }
 
     public function render(): View
