@@ -243,6 +243,35 @@ it('paginates top-level comments', function () {
         ->assertSee('Entrée 01');
 });
 
+it('keeps the current pagination page after comment and moderation events', function () {
+    foreach (range(1, 11) as $number) {
+        Comment::factory()->for($this->lesson)->for($this->student)->create([
+            'body' => sprintf('Commentaire %02d', $number),
+        ]);
+    }
+
+    Livewire::actingAs($this->student)
+        ->test(LessonComments::class, ['lesson' => $this->lesson])
+        ->call('gotoPage', 2)
+        ->assertSet('paginators.page', 2)
+        ->call('deleteComment', Comment::query()->where('body', 'Commentaire 01')->value('id'))
+        ->assertSet('paginators.page', 2);
+
+    foreach (range(1, 11) as $number) {
+        Comment::factory()->for($this->lesson)->for($this->student)->create([
+            'body' => sprintf('À modérer %02d', $number),
+            'status' => CommentStatus::Hidden,
+        ]);
+    }
+
+    Livewire::actingAs($this->teacher)
+        ->test(CommentModeration::class, ['lesson' => $this->lesson])
+        ->call('gotoPage', 2, 'moderationPage')
+        ->assertSet('paginators.moderationPage', 2)
+        ->call('keepHidden', Comment::query()->where('body', 'À modérer 01')->value('id'))
+        ->assertSet('paginators.moderationPage', 2);
+});
+
 it('allows the course owner and organisation admins to open moderation', function () {
     $hidden = Comment::factory()->for($this->lesson)->for($this->student)->create([
         'body' => 'À examiner',
