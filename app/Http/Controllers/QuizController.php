@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Quizzes\SaveQuiz;
+use App\Actions\Quizzes\SubmitQuiz;
 use App\Http\Requests\QuizRequest;
+use App\Http\Requests\QuizSubmissionRequest;
 use App\Models\Lesson;
 use Illuminate\Http\RedirectResponse;
-use App\Actions\Quizzes\SubmitQuiz;
-use App\Http\Requests\QuizSubmissionRequest;
 
 class QuizController extends Controller
 {
@@ -43,5 +43,4 @@ class QuizController extends Controller
                 'passed' => $attempt->passed,
             ]);
     }
-
 }

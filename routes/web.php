@@ -12,9 +12,9 @@ use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\QuizController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
-use App\Http\Controllers\QuizController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');

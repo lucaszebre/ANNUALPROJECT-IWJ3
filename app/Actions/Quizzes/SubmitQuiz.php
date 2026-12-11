@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 class SubmitQuiz
 {
     /**
-     * @param array<string, array<int, string>> $answers
+     * @param  array<string, array<int, string>>  $answers
      */
     public function handle(Quiz $quiz, string $userId, array $answers): QuizAttempt
     {
