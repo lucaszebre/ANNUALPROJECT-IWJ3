@@ -10,6 +10,7 @@ use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -17,10 +18,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-use Throwable;
-
 /** Prepares audio and fans a video out into independently retryable Whisper chunks. */
-use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
+use Throwable;
 use Throwable;
 
 /**
