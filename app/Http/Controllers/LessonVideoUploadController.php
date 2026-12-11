@@ -10,6 +10,7 @@ use App\Models\Lesson;
 use App\Models\Video;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -94,6 +95,18 @@ class LessonVideoUploadController extends Controller
             'id' => $video->id,
             'status' => $video->status,
         ], 201);
+    }
+
+    public function show(Lesson $lesson): JsonResponse
+    {
+        Gate::authorize('update', $lesson);
+
+        $video = $lesson->video()->firstOrFail();
+
+        return response()->json([
+            'status' => $video->status,
+            'duration_seconds' => $video->duration_seconds,
+        ]);
     }
 
     private function sessionKey(Lesson $lesson): string

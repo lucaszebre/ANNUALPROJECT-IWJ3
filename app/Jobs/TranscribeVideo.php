@@ -20,6 +20,15 @@ use RuntimeException;
 use Throwable;
 
 /** Prepares audio and fans a video out into independently retryable Whisper chunks. */
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
+use Throwable;
+
+/**
+ * Transcribes a ready video with Whisper. Queued by TranscodeVideo; the Whisper part is added with #31.
+ *
+ * A video deleted before the job starts drops the job.
+ */
+#[DeleteWhenMissingModels]
 class TranscribeVideo implements ShouldQueue
 {
     use Queueable;

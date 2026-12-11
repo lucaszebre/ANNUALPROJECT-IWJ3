@@ -61,3 +61,14 @@ it('leaves an already transcoded video alone when the job runs again', function 
 
     expect($video->fresh()->status)->toBe(VideoStatus::Ready);
 });
+
+it('drops the transcoding of a video deleted before the job starts', function () {
+    $video = Video::factory()->create();
+    TranscodeVideo::dispatch($video);
+    $video->delete();
+
+    Artisan::call('queue:work', ['connection' => 'database_long', '--queue' => 'transcoding', '--stop-when-empty' => true, '--sleep' => 0]);
+
+    expect(DB::table('jobs')->where('queue', 'transcoding')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});

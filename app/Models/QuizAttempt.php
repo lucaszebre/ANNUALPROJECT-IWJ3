@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\CompletionSource;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\LessonCompletions;
 use Database\Factories\QuizAttemptFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,6 +19,21 @@ class QuizAttempt extends Model
     /** @use HasFactory<QuizAttemptFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
+    /**
+     * A passed attempt completes the quiz's lesson (data model 4.9).
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (QuizAttempt $attempt): void {
+            if ($attempt->passed && $attempt->quiz?->lesson) {
+                LessonCompletions::record($attempt->user_id, $attempt->quiz->lesson, CompletionSource::Quiz);
+            }
+        });
+    }
+
+    /**
+     * @return BelongsTo<Quiz, $this>
+     */
     public function quiz(): BelongsTo
     {
         return $this->belongsTo(Quiz::class);

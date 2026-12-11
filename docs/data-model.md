@@ -446,10 +446,13 @@ TranscriptSegment::whereRaw(
 
 ### 4.6 Comments: one table for questions, answers and timecoded comments
 
-- Replies use `parent_id` (self-relation) with **one level** only: a student asks, the teacher answers. Deeper threads would complicate the UI for no real need. The rule is checked in the Form Request.
+- Replies use `parent_id` (self-relation) with **one level** only: a student asks, the teacher answers. Deeper threads would complicate the UI for no real need. The rule is checked in the Livewire component and policy.
 - `timecode_seconds` is nullable: a comment is either about the whole lesson or about a moment of the video. No separate table for "timecoded comments": same data, same moderation.
 - We did not make comments polymorphic (`commentable`): they only ever target lessons, and a normal foreign key keeps integrity.
-- Moderation: `status` (`visible` / `hidden`) for moderators, `SoftDeletes` for deletion (so a deleted question does not break the thread of answers), and `comment_reports` (unique per user and comment) for reports.
+- Moderation: `status` (`visible` / `hidden`) for moderators, `SoftDeletes` for deletion (a deleted comment disappears unless it has replies, in which case a placeholder preserves the thread), and `comment_reports` (unique per user and comment) for reports.
+- The course owner and organisation admins review hidden comments and reports from the lesson page. Reports do not hide a comment automatically; the content filter does. Moderators can make a comment visible, keep it hidden, soft-delete it, or ignore its reports without changing the comment's visibility. Approving, hiding, deleting a comment, or ignoring its reports resolves its open reports. Reviewed hidden comments leave the moderation queue; unreviewed hidden comments remain there until a moderator takes action.
+- Users choose a report reason (spam, offensive content, harassment, inappropriate content, off-topic, or other) and can add an optional detail for "other".
+- The banned-word list lives in `config/comments.php` and is intentionally empty until the project defines it.
 - Comments are stored as typed and escaped on output by Blade (`{{ }}`), which protects against XSS.
 
 ### 4.7 Code exercises: input/output tests
@@ -526,7 +529,7 @@ Quotas are two columns on `organizations` rather than a separate 1-to-1 table: t
 | A lesson is locked until its prerequisites are validated | `LessonPolicy::view` checks prerequisites against `lesson_completions` |
 | Prerequisites cannot form a cycle | `PrerequisiteGraph` service, in a locked transaction, plus a unique `(lesson_id, prerequisite_id)` and a `CHECK (lesson_id <> prerequisite_id)` |
 | Submitted code only runs in an isolated sandbox | Only the `RunSubmission` job executes code, in an ephemeral Docker container (#28) |
-| Comments follow moderation rules | `StoreCommentRequest` validation + content filter, `status`, `comment_reports`, `SoftDeletes` |
+| Comments follow moderation rules | `LessonComments` validation + configurable content filter, `status`, `comment_reports` (`reason` key + optional `details`), `moderation_reviewed_at`, `SoftDeletes` |
 | Teachers only edit their own courses, unless admin | `CoursePolicy::update`: `owner_id` or admin role in `memberships` |
 | An organisation's data is never reachable from another one | `BelongsToOrganization` global scope, organisation middleware, scoped `exists` validation, feature tests |
 | Each organisation has quotas | Quota columns on `organizations`, checked before upload and before dispatching `RunSubmission` |

@@ -10,7 +10,7 @@ class LessonPolicy
 {
     public function view(User $user, Lesson $lesson): bool
     {
-        $course = $lesson->course()->first();
+        $course = $lesson->course;
 
         return $course instanceof Course
             && app(CoursePolicy::class)->view($user, $course);
