@@ -60,6 +60,7 @@
                     @endif
                 </section>
 
+
                 @if ($canTakeQuiz && $lesson->quiz)
                     <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -101,58 +102,66 @@
                             </div>
                         @endif
 
-                        @if ($lesson->quiz->questions->isNotEmpty() && ! ($quizAttempt?->passed ?? false))
-                            <form method="POST" action="{{ route('lessons.quiz.submit', $lesson) }}" class="mt-6 space-y-6">
-                                @csrf
+                        @if ($lesson->quiz->questions->isNotEmpty())
+                            @if (! ($quizAttempt?->passed ?? false))
+                                <form method="POST" action="{{ route('lessons.quiz.submit', $lesson) }}" class="mt-6 space-y-6">
+                                    @csrf
 
-                                @foreach ($lesson->quiz->questions->sortBy('position') as $question)
-                                    <fieldset class="rounded-tile border border-line p-4">
-                                        <legend class="px-1 font-semibold text-ink">
-                                            {{ $loop->iteration }}. {{ $question->prompt }}
-                                        </legend>
+                                    @foreach ($lesson->quiz->questions->sortBy('position') as $question)
+                                        <fieldset class="rounded-tile border border-line p-4">
+                                            <legend class="px-1 font-semibold text-ink">
+                                                {{ $loop->iteration }}. {{ $question->prompt }}
+                                            </legend>
 
-                                        <p class="mb-3 mt-2 text-xs text-muted">
-                                            {{ $question->multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse possible' }}
-                                        </p>
+                                            <p class="mb-3 mt-2 text-xs text-muted">
+                                                {{ $question->multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse possible' }}
+                                            </p>
 
-                                        <div class="space-y-3">
-                                            @foreach ($question->choices as $choice)
-                                                <label class="flex cursor-pointer items-start gap-3 rounded-tile p-2 text-sm text-ink hover:bg-canvas">
-                                                    <input
-                                                        type="{{ $question->multiple ? 'checkbox' : 'radio' }}"
-                                                        name="answers[{{ $question->id }}][]"
-                                                        value="{{ $choice->id }}"
-                                                        @if (! $question->multiple) required @endif
-                                                        class="mt-0.5 border-line text-primary focus:ring-primary"
-                                                    >
-                                                    <span>{{ $choice->label }}</span>
-                                                </label>
-                                            @endforeach
+                                            <div class="space-y-3">
+                                                @foreach ($question->choices as $choice)
+                                                    <label class="flex cursor-pointer items-start gap-3 rounded-tile p-2 text-sm text-ink hover:bg-canvas">
+                                                        <input
+                                                            type="{{ $question->multiple ? 'checkbox' : 'radio' }}"
+                                                            name="answers[{{ $question->id }}][]"
+                                                            value="{{ $choice->id }}"
+                                                            @if (! $question->multiple) required @endif
+                                                            class="mt-0.5 border-line text-primary focus:ring-primary"
+                                                        >
+                                                        <span>{{ $choice->label }}</span>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </fieldset>
+                                    @endforeach
+
+                                    @if ($errors->any())
+                                        <div class="rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+                                            <p class="font-semibold">Impossible de soumettre le quiz :</p>
+                                            <ul class="mt-2 list-inside list-disc">
+                                                @foreach ($errors->all() as $error)
+                                                    <li>{{ $error }}</li>
+                                                @endforeach
+                                            </ul>
                                         </div>
-                                    </fieldset>
-                                @endforeach
+                                    @endif
 
-                                @if ($errors->any())
-                                    <div class="rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
-                                        <p class="font-semibold">Impossible de soumettre le quiz :</p>
-
-                                        <ul class="mt-2 list-inside list-disc">
-                                            @foreach ($errors->all() as $error)
-                                                <li>{{ $error }}</li>
-                                            @endforeach
-                                        </ul>
-                                    </div>
-                                @endif
-
-                                <x-button type="submit" class="w-full">
-                                    Soumettre mes réponses
-                                </x-button>
-                            </form>
+                                    <x-button type="submit" class="w-full">
+                                        Soumettre mes réponses
+                                    </x-button>
+                                </form>
+                            @endif
                         @else
                             <p class="mt-5 text-sm text-muted">Ce quiz ne contient aucune question pour le moment.</p>
                         @endif
                     </section>
                 @endif
+
+                @livewire('lessons.lesson-comments', ['lesson' => $lesson])
+
+                @can('moderateLesson', [\App\Models\Comment::class, $lesson])
+                    @livewire('lessons.comment-moderation', ['lesson' => $lesson])
+                @endcan
+
 
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
