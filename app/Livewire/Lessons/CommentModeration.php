@@ -72,7 +72,7 @@ class CommentModeration extends Component
     #[On('comments-updated')]
     public function refreshModeration(): void
     {
-        $this->resetPage('moderationPage');
+        // Re-render only; keep the current page.
     }
 
     public function render(): View
