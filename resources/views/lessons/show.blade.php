@@ -84,9 +84,15 @@
                                 </p>
 
                                 @if ($quizAttempt->passed)
-                                    <p class="mt-1 text-sm">
-                                        Cette leçon est maintenant terminée. Vous avez validé ce quiz.
-                                    </p>
+                                    @if ($isEnrolledStudent)
+                                        <p class="mt-1 text-sm">
+                                            Cette leçon est maintenant terminée. Vous avez validé ce quiz.
+                                        </p>
+                                    @else
+                                        <p class="mt-1 text-sm">
+                                            Quiz réussi en mode test. Votre essai ne modifie pas la progression des étudiants.
+                                        </p>
+                                    @endif
                                 @else
                                     <p class="mt-1 text-sm">
                                         Vous pouvez réessayer pour obtenir le score nécessaire.
@@ -126,9 +132,17 @@
                                     </fieldset>
                                 @endforeach
 
-                                @error('answers')
-                                    <p class="text-sm text-danger" role="alert">{{ $message }}</p>
-                                @enderror
+                                @if ($errors->any())
+                                    <div class="rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+                                        <p class="font-semibold">Impossible de soumettre le quiz :</p>
+
+                                        <ul class="mt-2 list-inside list-disc">
+                                            @foreach ($errors->all() as $error)
+                                                <li>{{ $error }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @endif
 
                                 <x-button type="submit" class="w-full">
                                     Soumettre mes réponses

@@ -19,7 +19,10 @@ class QuizSubmissionRequest extends FormRequest
             return false;
         }
 
-        if ($lesson->organization_id !== $this->session()->get('current_organization_id')) {
+        if (
+            $lesson->organization_id !==
+            $this->session()->get('current_organization_id')
+        ) {
             return false;
         }
 
@@ -29,44 +32,34 @@ class QuizSubmissionRequest extends FormRequest
             return false;
         }
 
+        // L'utilisateur doit avoir le droit de consulter cette leçon.
         if (! Gate::allows('view', $lesson)) {
             return false;
         }
 
-        $isEnrolledStudent = $user->roleIn($course->organization_id) === MemberRole::Student
-            && $course->students()->whereKey($user->getKey())->exists();
+        // Un étudiant doit être inscrit et respecter les prérequis.
+        if ($user->roleIn($course->organization_id) === MemberRole::Student) {
+            if (! $course->students()->whereKey($user->getKey())->exists()) {
+                return false;
+            }
 
-        $isCourseOwner = $user->roleIn($course->organization_id) === MemberRole::Teacher
-            && $course->owner_id === $user->getKey();
+            $course->loadMissing('lessons');
 
-        if (! $isEnrolledStudent && ! $isCourseOwner) {
-            return false;
+            return (new CourseProgress($course, $user))
+                ->isUnlocked($lesson);
         }
 
-        $course->loadMissing('lessons');
-
-        return (new CourseProgress($course, $user))->isUnlocked($lesson);
+        // Les enseignants autorisés à consulter le cours peuvent tester le quiz.
+        // Leur progression ne sera pas enregistrée s'ils ne sont pas inscrits.
+        return true;
     }
 
     public function rules(): array
     {
         return [
-            'answers' => [
-                'required',
-                'array',
-            ],
-
-            'answers.*' => [
-                'required',
-                'array',
-                'min:1',
-            ],
-
-            'answers.*.*' => [
-                'required',
-                'uuid',
-                'distinct',
-            ],
+            'answers' => ['required', 'array'],
+            'answers.*' => ['required', 'array', 'min:1'],
+            'answers.*.*' => ['required', 'uuid', 'distinct'],
         ];
     }
 }

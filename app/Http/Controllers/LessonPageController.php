@@ -44,15 +44,16 @@ class LessonPageController extends Controller
         $canTrackProgress = $isEnrolledStudent || $isCourseOwner;
         $quizAttempt = null;
 
-        if ($isEnrolledStudent && $lesson->quiz !== null) {
-            // Une réussite antérieure est prioritaire sur les tentatives échouées.
+        if ($canTakeQuiz && $lesson->quiz !== null) {
+            // Récupérer les tentatives de l'utilisateur connecté,
+            // qu'il soit étudiant ou professeur propriétaire.
             $quizAttempt = $lesson->quiz->attempts()
                 ->where('user_id', $user->getKey())
                 ->where('passed', true)
                 ->latest()
                 ->first();
 
-            // Si aucune réussite, afficher la dernière tentative.
+            // En l'absence de réussite, récupérer son dernier essai.
             if ($quizAttempt === null) {
                 $quizAttempt = $lesson->quiz->attempts()
                     ->where('user_id', $user->getKey())
