@@ -8,11 +8,15 @@ use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Throwable;
 
 /**
  * Transcribes a ready video with Whisper. Queued by TranscodeVideo; the Whisper part is added with #31.
+ *
+ * A video deleted before the job starts drops the job.
  */
+#[DeleteWhenMissingModels]
 class TranscribeVideo implements ShouldQueue
 {
     use Queueable;

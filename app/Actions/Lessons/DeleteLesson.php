@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Deletes a lesson and closes the gap in the positions. A published course keeps at least
- * one lesson: the other side of the publish rule (#15).
+ * one lesson: the other side of the publish rule (#15). The files of its video are deleted from
+ * the storage once the deletion has committed (#100).
  */
 class DeleteLesson
 {
@@ -37,6 +38,9 @@ class DeleteLesson
             }
 
             $position = $fresh->position;
+
+            // Through the model, not the lesson_id cascade: it queues the deletion of the files.
+            $fresh->video?->delete();
             $fresh->delete();
 
             // One UPDATE; the unique (course_id, position) constraint is only checked at commit.
