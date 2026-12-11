@@ -17,6 +17,9 @@ class Quiz extends Model
     /** @use HasFactory<QuizFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
+    /**
+     * @return BelongsTo<Lesson, $this>
+     */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
