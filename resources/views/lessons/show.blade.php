@@ -40,6 +40,7 @@
 
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track
+                                        x-ref="subtitlesTrack"
                                         kind="subtitles"
                                         label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
@@ -107,6 +108,42 @@
                                             class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
                                             x-text="isMuted ? 'Activer le son' : 'Couper le son'">
                                         </button>
+                                        
+                                        <label class="sr-only" for="video-volume">Volume</label>
+                                        <input
+                                            id="video-volume"
+                                            type="range"
+                                            min="0"
+                                            max="1"
+                                            step="0.05"
+                                            value="1"
+                                            x-on:input="setVolume($event.target.value)"
+                                            class="pointer-events-auto w-16 cursor-pointer"
+                                            aria-label="Régler le volume">
+                                        
+                                        <label class="sr-only" for="video-speed">Vitesse de lecture</label>
+                                        <select
+                                            id="video-speed"
+                                            x-on:change="setPlaybackRate($event.target.value)"
+                                            class="pointer-events-auto rounded bg-black/80 px-2 py-1 text-xs text-white"
+                                            aria-label="Vitesse de lecture">
+                                            <option value="0.5">0,5x</option>
+                                            <option value="0.75">0,75x</option>
+                                            <option value="1" selected>1x</option>
+                                            <option value="1.25">1,25x</option>
+                                            <option value="1.5">1,5x</option>
+                                            <option value="2">2x</option>
+                                        </select>
+                                        
+                                        @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                            <button
+                                                type="button"
+                                                x-on:click="toggleCaptions()"
+                                                class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                                x-text="captionsEnabled ? 'CC activés' : 'CC désactivés'"
+                                                aria-label="Activer ou désactiver les sous-titres">
+                                            </button>
+                                        @endif
 
                                         <label class="sr-only" for="video-quality">Qualité vidéo</label>
 
