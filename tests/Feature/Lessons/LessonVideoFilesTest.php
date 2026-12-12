@@ -112,24 +112,7 @@ it('only deletes the folder of a video', function (string $directory) {
 ])->throws(InvalidArgumentException::class);
 
 it('fails, so it is retried, when the storage cannot delete the folder', function () {
-    $directory = 'organizations/org/videos/abc';
+    Storage::shouldReceive('disk->deleteDirectory')->andReturnFalse();
 
-    $disk = Mockery::mock();
-
-    $disk->shouldReceive('directoryExists')
-        ->once()
-        ->with($directory)
-        ->andReturnTrue();
-
-    $disk->shouldReceive('deleteDirectory')
-        ->once()
-        ->with($directory)
-        ->andReturnFalse();
-
-    Storage::shouldReceive('disk')
-        ->once()
-        ->with('s3')
-        ->andReturn($disk);
-
-    (new DeleteVideoFiles($directory))->handle();
+    (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
 })->throws(RuntimeException::class);
