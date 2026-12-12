@@ -124,12 +124,13 @@ it('runs JavaScript', function () {
     expect($run->stdout)->toBe("42\n");
 });
 
-it('does not mistake a program exiting with 125 for a Docker failure', function () {
-    $run = runPython('import sys; sys.exit(125)');
+it('does not mistake a program exiting with 125-127 for a Docker failure', function (int $exitCode) {
+    // Not a timing test: a wide limit, so a slow container start is not killed (137).
+    $run = runPython("import sys; sys.exit({$exitCode})", timeLimitMs: 10_000);
 
     expect($run->succeeded())->toBeFalse()
         ->and($run->exitCode)->toBe(1);
-});
+})->with([125, 126, 127]);
 
 it('stops by itself when the worker dies before it can kill it', function () {
     // Start a run whose CLI gets killed after 1 s, as if the worker were SIGKILLed: no `docker kill`.
