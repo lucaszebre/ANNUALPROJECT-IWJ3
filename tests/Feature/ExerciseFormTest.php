@@ -370,3 +370,15 @@ it('does not break when a limit field is emptied', function (string $property, s
     ['timeLimitMs', 'time_limit_ms', 2000],
     ['memoryLimitMb', 'memory_limit_mb', 128],
 ]);
+
+it('does not complete the lesson when a reference run passes', function () {
+    // Enrolled, so only is_reference keeps the passing run from completing the lesson.
+    $this->course->students()->attach($this->teacher);
+    $exercise = Exercise::factory()->for($this->lesson)->create();
+
+    Submission::factory()->for($exercise)->for($this->teacher)->create(['is_reference' => true, 'status' => SubmissionStatus::Passed]);
+    expect($this->teacher->completedLessons()->count())->toBe(0);
+
+    Submission::factory()->for($exercise)->for($this->teacher)->create(['status' => SubmissionStatus::Passed]);
+    expect($this->teacher->completedLessons()->count())->toBe(1);
+});
