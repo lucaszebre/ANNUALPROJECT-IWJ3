@@ -1,4 +1,5 @@
 import codeEditor from './code-editor';
+import { trackAllPlayback } from './playback-tracker';
 
 // Alpine comes with Livewire (@livewireScripts): register the components before it starts.
 document.addEventListener('alpine:init', () => {
@@ -211,3 +212,5 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 });
+
+document.addEventListener('DOMContentLoaded', () => trackAllPlayback());

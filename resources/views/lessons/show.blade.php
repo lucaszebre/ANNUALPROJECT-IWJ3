@@ -21,7 +21,8 @@
                 <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
                         <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
-                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
+                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon"
+                                   data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track kind="subtitles" label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
@@ -54,7 +55,7 @@
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
                     @if ($markdown)
-                        <article class="prose prose-slate mt-5 max-w-none prose-headings:font-display prose-a:text-primary prose-code:rounded prose-code:bg-canvas prose-code:px-1 prose-pre:overflow-x-auto">{!! $markdown !!}</article>
+                        <x-prose as="article" class="mt-5">{!! $markdown !!}</x-prose>
                     @else
                         <p class="mt-4 text-sm text-muted">Aucun contenu textuel n’a été ajouté à cette leçon.</p>
                     @endif
