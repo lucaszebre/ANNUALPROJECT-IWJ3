@@ -4,6 +4,7 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
@@ -33,7 +34,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/profile', ProfileController::class)->name('profile');
 
     Route::middleware('organization.selected')->group(function (): void {
-        Route::view('/dashboard', 'dashboard')->name('dashboard');
+        Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
         Route::get('/mes-apprentissages', LearningController::class)->name('learning');
 
