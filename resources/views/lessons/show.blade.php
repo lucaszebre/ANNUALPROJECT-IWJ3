@@ -101,7 +101,7 @@
                                         </span>
                                     </div>
 
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center justify-end gap-2">
                                         <button
                                             type="button"
                                             x-on:click="toggleMute()"
@@ -139,6 +139,7 @@
                                             <button
                                                 type="button"
                                                 x-on:click="toggleCaptions()"
+                                                x-bind:aria-pressed="captionsEnabled"
                                                 class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
                                                 x-text="captionsEnabled ? 'CC activés' : 'CC désactivés'"
                                                 aria-label="Activer ou désactiver les sous-titres">

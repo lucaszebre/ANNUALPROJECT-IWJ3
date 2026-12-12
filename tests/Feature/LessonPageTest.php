@@ -104,6 +104,19 @@ it('opens a requested comment on its page and seeks to its timecode', function (
         ->toBeLessThan(strpos($html, 'id="lesson-comments-heading"'));
 });
 
+it('ignores malformed comment query parameters on the lesson page', function (string $comment) {
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', [
+            'lesson' => $this->lesson,
+            'comment' => $comment,
+        ]))
+        ->assertOk();
+})->with([
+    'invalid text' => 'abc',
+    'SQL injection-like text' => "1'or'1",
+]);
+
 it('redirects guests to login before showing lesson comments', function () {
     $this->get(route('lessons.show', $this->lesson))
         ->assertRedirect(route('login'));
