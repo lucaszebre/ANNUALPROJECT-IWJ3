@@ -113,6 +113,7 @@ it('only deletes the folder of a video', function (string $directory) {
 
 it('fails, so it is retried, when the storage cannot delete the folder', function () {
     Storage::shouldReceive('disk->deleteDirectory')->andReturnFalse();
+    Storage::shouldReceive('disk->directoryExists')->andReturnTrue();
 
     (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
 })->throws(RuntimeException::class);
