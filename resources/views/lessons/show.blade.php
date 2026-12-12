@@ -1,7 +1,7 @@
 <x-layouts.app :title="$lesson->title" active="learning">
     <div class="page-x py-8 sm:py-10">
         <nav aria-label="Fil d’Ariane" class="mb-6 text-sm text-muted">
-            <span>Mes apprentissages</span>
+            <a href="{{ route('learning') }}" class="hover:text-primary hover:underline">Mes apprentissages</a>
             <span class="mx-2" aria-hidden="true">/</span>
             <span>{{ $course->title }}</span>
         </nav>
@@ -60,6 +60,12 @@
                     @endif
                 </section>
 
+                @livewire('lessons.lesson-comments', ['lesson' => $lesson])
+
+                @can('moderateLesson', [\App\Models\Comment::class, $lesson])
+                    @livewire('lessons.comment-moderation', ['lesson' => $lesson])
+                @endcan
+
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
                         @if (in_array($previousLesson->id, $lockedLessonIds, true))
@@ -110,13 +116,24 @@
                 </ol>
 
                 @if ($isEnrolledStudent)
-                    @if (in_array($lesson->id, $completedIds, true))
+                    @if ($completionSource !== null)
                         <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
-                    @else
+                        @if ($completionSource === \App\Enums\CompletionSource::Manual->value)
+                            <form method="POST" action="{{ route('lessons.uncomplete', $lesson) }}" class="mt-2">
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="ghost" size="sm" class="w-full">Marquer comme non terminée</x-button>
+                            </form>
+                        @endif
+                    @elseif ($isManualCompletion)
                         <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
                             @csrf
                             <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
                         </form>
+                    @else
+                        <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
+                            {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.
+                        </p>
                     @endif
                 @endif
             </aside>

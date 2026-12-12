@@ -24,4 +24,11 @@ enum CoverTone: string
             self::Warning => 'bg-warning-soft text-warning',
         };
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Soft => 'Vert', self::Purple => 'Violet', self::Sky => 'Bleu', self::Warning => 'Orange',
+        };
+    }
 }

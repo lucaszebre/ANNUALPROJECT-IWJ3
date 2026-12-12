@@ -20,7 +20,8 @@ class VideoFactory extends Factory
             'lesson_id' => Lesson::factory(),
             'organization_id' => fn (array $attributes) => Lesson::find($attributes['lesson_id'])->organization_id,
             'status' => VideoStatus::Uploaded,
-            'source_path' => 'videos/'.fake()->uuid().'/source.mp4',
+            // The layout of LessonVideoUploadController.
+            'source_path' => fn (array $attributes) => 'organizations/'.$attributes['organization_id'].'/videos/'.fake()->uuid().'/source.mp4',
             'size_bytes' => fake()->numberBetween(10_000_000, 500_000_000),
             'language' => VideoLanguage::French,
             'transcript_status' => TranscriptStatus::Pending,
@@ -29,10 +30,10 @@ class VideoFactory extends Factory
 
     public function ready(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->state([
             'status' => VideoStatus::Ready,
-            'hls_path' => dirname($attributes['source_path']).'/hls/master.m3u8',
-            'thumbnail_path' => dirname($attributes['source_path']).'/thumbnail.jpg',
+            'hls_path' => fn (array $attributes) => dirname($attributes['source_path']).'/hls/master.m3u8',
+            'thumbnail_path' => fn (array $attributes) => dirname($attributes['source_path']).'/thumbnail.jpg',
             'duration_seconds' => fake()->numberBetween(60, 3600),
             'ready_at' => now(),
         ]);

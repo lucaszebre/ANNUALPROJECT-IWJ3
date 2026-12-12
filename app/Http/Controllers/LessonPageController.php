@@ -8,11 +8,11 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
 use App\Support\CourseProgress;
+use App\Support\LessonCompletions;
+use App\Support\Markdown;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class LessonPageController extends Controller
@@ -25,7 +25,7 @@ class LessonPageController extends Controller
 
         Gate::authorize('view', $lesson);
 
-        $lesson->load(['course.lessons.video', 'video']);
+        $lesson->load(['course.lessons.video', 'video', 'exercise', 'quiz']);
         $course = $lesson->course;
         $lessons = $course->lessons;
         /** @var User $user */
@@ -54,12 +54,13 @@ class LessonPageController extends Controller
             'completedIds' => $completedIds,
             'lockedLessonIds' => $lockedLessonIds,
             'isEnrolledStudent' => $isEnrolledStudent,
+            'isManualCompletion' => $lesson->exercise === null && $lesson->quiz === null,
+            'completionSource' => $isEnrolledStudent
+                ? $user->completedLessons()->whereKey($lesson->id)->value('lesson_completions.source')
+                : null,
             'previousLesson' => $index > 0 ? $lessons[$index - 1] : null,
             'nextLesson' => $index !== false && $index < $lessons->count() - 1 ? $lessons[$index + 1] : null,
-            'markdown' => $lesson->content === null ? null : Str::markdown($lesson->content, [
-                'html_input' => 'strip',
-                'allow_unsafe_links' => false,
-            ]),
+            'markdown' => Markdown::toSafeHtml($lesson->content),
         ]);
     }
 
@@ -71,7 +72,37 @@ class LessonPageController extends Controller
         );
     }
 
+    /**
+     * "Marquer comme terminée": only for a lesson without exercise or quiz, which are completed
+     * by passing them.
+     */
     public function complete(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $user = $this->authorizeStudentCompletion($request, $lesson);
+
+        abort_unless((new CourseProgress($lesson->course, $user))->isUnlocked($lesson), 403);
+
+        LessonCompletions::record($user->id, $lesson, CompletionSource::Manual);
+
+        return redirect()->route('lessons.show', $lesson);
+    }
+
+    /**
+     * "Marquer comme non terminée": undoes a manual completion.
+     */
+    public function uncomplete(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $user = $this->authorizeStudentCompletion($request, $lesson);
+
+        LessonCompletions::undo($user->id, $lesson);
+
+        return redirect()->route('lessons.show', $lesson);
+    }
+
+    /**
+     * Only an enrolled student completes a lesson by hand, and only one without exercise or quiz.
+     */
+    private function authorizeStudentCompletion(Request $request, Lesson $lesson): User
     {
         $this->authorizeCurrentOrganization($lesson);
         $course = $lesson->course;
@@ -82,18 +113,9 @@ class LessonPageController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($this->isEnrolledStudent($user, $course), 403);
+        abort_unless(LessonCompletions::isManual($lesson), 403);
 
-        abort_unless((new CourseProgress($course, $user))->isUnlocked($lesson), 403);
-
-        DB::table('lesson_completions')->insertOrIgnore([
-            'user_id' => $user->id,
-            'lesson_id' => $lesson->id,
-            'source' => CompletionSource::Manual->value,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        return redirect()->route('lessons.show', $lesson);
+        return $user;
     }
 
     private function isEnrolledStudent(User $user, Course $course): bool

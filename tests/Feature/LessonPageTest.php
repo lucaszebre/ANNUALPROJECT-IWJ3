@@ -2,6 +2,7 @@
 
 use App\Enums\CourseStatus;
 use App\Enums\VideoStatus;
+use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Membership;
@@ -40,8 +41,32 @@ it('shows lesson content and navigation to the adjacent lessons', function () {
         ->assertViewHas('previousLesson', $this->firstLesson)
         ->assertViewHas('nextLesson', $this->lastLesson)
         ->assertSee('<h2>Lesson content</h2>', false)
+        ->assertSee('Modération des commentaires')
         ->assertSee(route('lessons.show', $this->firstLesson))
         ->assertSee(route('lessons.show', $this->lastLesson));
+});
+
+it('shows comments on the lesson page to an enrolled student', function () {
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create();
+    $this->course->students()->attach($student);
+    Comment::factory()->for($this->lesson)->for($student)->create([
+        'body' => '<script>alert(1)</script>',
+    ]);
+
+    $this->actingAs($student)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('Commentaires')
+        ->assertDontSee('Modération des commentaires')
+        ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
+        ->assertDontSee('<script>alert(1)</script>', false);
+});
+
+it('redirects guests to login before showing lesson comments', function () {
+    $this->get(route('lessons.show', $this->lesson))
+        ->assertRedirect(route('login'));
 });
 
 it('records a student lesson completion and allows repeating the request', function () {

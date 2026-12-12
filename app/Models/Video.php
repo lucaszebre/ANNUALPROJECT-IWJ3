@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TranscriptStatus;
 use App\Enums\VideoLanguage;
 use App\Enums\VideoStatus;
+use App\Jobs\DeleteVideoFiles;
 use App\Models\Concerns\BelongsToOrganization;
 use Database\Factories\VideoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -30,6 +31,36 @@ class Video extends Model
 {
     /** @use HasFactory<VideoFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
+
+    /**
+     * The files of a video live in the folder of its source: they are deleted with the video, or
+     * when the video is given another source. The job only runs once the transaction commits.
+     *
+     * Deleting a lesson removes its video with the lesson_id cascade, which fires no model event:
+     * delete the video through the model first (see DeleteLesson).
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (Video $video): void {
+            DeleteVideoFiles::dispatch($video->directory());
+        });
+
+        static::updated(function (Video $video): void {
+            $previous = $video->getOriginal('source_path');
+
+            if ($video->wasChanged('source_path') && dirname($previous) !== $video->directory()) {
+                DeleteVideoFiles::dispatch(dirname($previous));
+            }
+        });
+    }
+
+    /**
+     * The folder of the video on the s3 disk: organizations/{org}/videos/{uuid}.
+     */
+    public function directory(): string
+    {
+        return dirname($this->source_path);
+    }
 
     public function lesson(): BelongsTo
     {
