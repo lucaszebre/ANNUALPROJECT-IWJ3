@@ -54,6 +54,14 @@ class Submission extends Model
         return $this->hasMany(SubmissionResult::class);
     }
 
+    /**
+     * Waiting for a sandbox worker or being graded.
+     */
+    public function isPending(): bool
+    {
+        return in_array($this->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true);
+    }
+
     protected function casts(): array
     {
         return [
