@@ -9,8 +9,20 @@ use App\Support\VideoRetention;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
-function retentionWatch(Video $video, User $user, PlaybackEventType $event, int $position, array $extra = []): void
+/**
+ * A playback event of $user, enrolled in the video's course unless $enrolled is false.
+ */
+function retentionWatch(Video $video, User $user, PlaybackEventType $event, int $position, array $extra = [], bool $enrolled = true): void
 {
+    if ($enrolled) {
+        DB::table('enrollments')->insertOrIgnore([
+            'user_id' => $user->id,
+            'course_id' => DB::table('lessons')->where('id', $video->lesson_id)->value('course_id'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     PlaybackEvent::factory()->create([
         'video_id' => $video->id,
         'user_id' => $user->id,
@@ -50,6 +62,22 @@ it('counts each viewer up to the furthest point they watched', function () {
     VideoRetention::rebuild($this->video, now());
 
     expect(retentionCurve($this->video))->toBe([0 => 4, 10 => 2, 20 => 1, 30 => 1]);
+});
+
+it('counts only the students enrolled in the course', function () {
+    $student = User::factory()->create();
+    retentionWatch($this->video, $student, PlaybackEventType::Pause, 14);
+
+    // The teacher previewing their video, and a student of another course, watch it all.
+    $teacher = User::query()->findOrFail(DB::table('courses')->where('id', DB::table('lessons')->where('id', $this->video->lesson_id)->value('course_id'))->value('owner_id'));
+    retentionWatch($this->video, $teacher, PlaybackEventType::Ended, 40, enrolled: false);
+    $outsider = User::factory()->create();
+    retentionWatch(Video::factory()->ready()->create(), $outsider, PlaybackEventType::Play, 0);
+    retentionWatch($this->video, $outsider, PlaybackEventType::Ended, 40, enrolled: false);
+
+    VideoRetention::rebuild($this->video, now());
+
+    expect(retentionCurve($this->video))->toBe([0 => 1, 10 => 1, 20 => 0, 30 => 0]);
 });
 
 it('counts a viewer once across several playback sessions', function () {

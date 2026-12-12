@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\PlaybackEventType;
 use App\Models\Video;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,13 +13,14 @@ use Illuminate\Support\Facades\DB;
  * least up to its start. Computed from playback_events into video_retention_stats, so the
  * dashboard never reads the raw events (data model 4.10).
  *
- * A viewer is a user, across all their playback sessions. Their furthest point is the highest
+ * A viewer is a student enrolled in the video's course, across all their playback sessions: the
+ * teacher previewing the video or an admin checking it are not counted. Their furthest point is the highest
  * position of a heartbeat, pause or ended event; a play event alone counts for bucket 0. Seek
  * events are left out: their position is where the viewer jumped to, not what they watched.
  * The curve therefore never rises, and bucket 0 holds every viewer.
  *
  * Events older than the retention period are pruned (model:prune), and the next rebuild only
- * counts the events left.
+ * counts the events left: the curve covers that rolling period, as the analytics page says.
  */
 final class VideoRetention
 {
@@ -32,8 +34,13 @@ final class VideoRetention
     {
         $watched = [PlaybackEventType::Heartbeat->value, PlaybackEventType::Pause->value, PlaybackEventType::Ended->value];
 
+        $courseId = DB::table('lessons')->where('id', $video->lesson_id)->value('course_id');
+
         $furthest = DB::table('playback_events')
             ->where('video_id', $video->id)
+            ->whereExists(fn (Builder $enrolled) => $enrolled->from('enrollments')
+                ->whereColumn('enrollments.user_id', 'playback_events.user_id')
+                ->where('enrollments.course_id', $courseId))
             ->groupBy('user_id')
             ->selectRaw('coalesce(max(case when event in (?, ?, ?) then position_seconds end), 0) as furthest', $watched)
             ->pluck('furthest')
