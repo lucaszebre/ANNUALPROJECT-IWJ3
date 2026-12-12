@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -47,7 +48,8 @@ class LessonComments extends Component
         $this->lessonId = $lesson->id;
 
         $targetId = request()->query('comment');
-        if (! is_string($targetId)) {
+
+        if (! is_string($targetId) || ! Str::isUuid($targetId)) {
             return;
         }
 
