@@ -77,7 +77,8 @@ class TranscriptSearch extends Component
                 $segments = $query
                     ->limit($visibleSegments)
                     ->get();
-                $hasMoreSegments = $totalSegments > $segments->count();
+                $hasMoreSegments = $totalSegments > $segments->count()
+                    && $visibleSegments < self::MAX_VISIBLE_SEGMENTS;
             }
         }
 
