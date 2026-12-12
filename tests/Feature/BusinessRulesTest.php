@@ -15,6 +15,7 @@ use App\Enums\MemberRole;
 use App\Enums\SubmissionStatus;
 use App\Enums\VideoStatus;
 use App\Jobs\RunSubmission;
+use App\Livewire\ExerciseEditor;
 use App\Livewire\Lessons\CommentModeration;
 use App\Livewire\Lessons\LessonComments;
 use App\Models\Comment;
@@ -28,6 +29,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\Video;
 use App\Sandbox\SandboxRunner;
+use App\Support\CodeRunQuota;
 use App\Support\CurrentOrganization;
 use Illuminate\Database\QueryException;
 use Illuminate\Process\PendingProcess;
@@ -101,7 +103,15 @@ describe('a user must be logged in to comment, submit code or access private con
         expect($this->lesson->comments()->count())->toBe(0);
     });
 
-    it('refuses a code submission from a visitor')->todo(issue: 30);
+    it('refuses a code submission from a visitor', function () {
+        Queue::fake();
+        $exercise = Exercise::factory()->for($this->lesson)->create();
+
+        Livewire::test(ExerciseEditor::class, ['exercise' => $exercise])->assertForbidden();
+
+        expect(Submission::query()->count())->toBe(0);
+        Queue::assertNothingPushed();
+    });
 });
 
 describe('a course must contain at least one lesson before it is published', function () {
@@ -504,9 +514,55 @@ describe('the data of an organisation is never accessible from another organisat
 });
 
 describe('each organisation has quotas (video storage, code executions)', function () {
+    // video_storage_quota_bytes is stored but not checked on upload yet.
     it('refuses a video upload that goes over the storage quota of the organisation')->todo(issue: 40);
 
-    it('refuses a code run once the monthly quota of the organisation is used')->todo(issue: 40);
+    it('refuses a code run once the monthly quota of the organisation is used', function () {
+        Queue::fake();
+        $this->organization->update(['code_runs_quota_monthly' => 1]);
+        $exercise = Exercise::factory()->for($this->lesson)->create();
+        app(CurrentOrganization::class)->set($this->organization->id);
 
-    it('counts the quotas of each organisation separately')->todo(issue: 40);
+        Livewire::actingAs($this->student)
+            ->test(ExerciseEditor::class, ['exercise' => $exercise])
+            ->set('code', 'print(1)')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        // Graded, so the next run is not refused for waiting on this one.
+        Submission::query()->update(['status' => SubmissionStatus::Failed]);
+
+        Livewire::actingAs($this->student)
+            ->test(ExerciseEditor::class, ['exercise' => $exercise])
+            ->set('code', 'print(2)')
+            ->call('submit')
+            ->assertHasErrors(['code' => 'Votre organisation a utilisé toutes ses exécutions de code pour ce mois-ci.']);
+
+        expect(Submission::query()->count())->toBe(1);
+        Queue::assertPushed(RunSubmission::class, 1);
+    });
+
+    it('counts the code runs of each organisation separately', function () {
+        Queue::fake();
+        // Another organisation has used up its runs (created before any organisation is selected,
+        // as the tenancy guard refuses another organisation's rows).
+        $foreign = Submission::factory()->create(['status' => SubmissionStatus::Passed]);
+        $other = Organization::findOrFail($foreign->organization_id);
+        $other->update(['code_runs_quota_monthly' => 1]);
+
+        $this->organization->update(['code_runs_quota_monthly' => 1]);
+        $exercise = Exercise::factory()->for($this->lesson)->create();
+        app(CurrentOrganization::class)->set($this->organization->id);
+
+        Livewire::actingAs($this->student)
+            ->test(ExerciseEditor::class, ['exercise' => $exercise])
+            ->set('code', 'print(1)')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $quota = app(CodeRunQuota::class);
+        expect($quota->used($this->organization))->toBe(1)
+            ->and($quota->used($other))->toBe(1);
+        Queue::assertPushed(RunSubmission::class, 1);
+    });
 });
