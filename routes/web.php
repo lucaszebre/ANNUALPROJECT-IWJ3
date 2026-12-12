@@ -9,11 +9,13 @@ use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
+use App\Http\Controllers\LessonPrerequisiteController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TeachingAnalyticsController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
@@ -48,6 +50,9 @@ Route::middleware('auth')->group(function (): void {
             ->name('lessons.complete');
         Route::delete('/lessons/{lesson}/complete', [LessonPageController::class, 'uncomplete'])
             ->name('lessons.uncomplete');
+
+        Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
+            ->name('lessons.prerequisites.update');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
@@ -89,6 +94,7 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('lesson')->name('lessons.destroy');
 
         Route::get('/teaching', [TeachingController::class, 'index'])->name('teaching');
+        Route::get('/teaching/analytics', TeachingAnalyticsController::class)->name('teaching.analytics');
         Route::get('/teaching/courses/create', [TeachingController::class, 'createCourse'])
             ->name('teaching.courses.create');
         Route::get('/teaching/courses/{course}', [TeachingController::class, 'editCourse'])

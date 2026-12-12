@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CommentStatus;
+use App\Enums\CourseStatus;
 use App\Livewire\Lessons\CommentModeration;
 use App\Livewire\Lessons\LessonComments;
 use App\Livewire\Teaching\UnansweredComments;
@@ -13,6 +14,7 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Models\Video;
 use App\Support\CurrentOrganization;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -250,6 +252,20 @@ it('allows users to soft delete only their own comments', function () {
         ->test(LessonComments::class, ['lesson' => $this->lesson])
         ->call('deleteComment', $other->id)
         ->assertForbidden();
+});
+
+it('does not let an author delete a comment on a lesson they can no longer see', function () {
+    $comment = Comment::factory()->create([
+        'lesson_id' => $this->lesson->id,
+        'user_id' => $this->student->id,
+    ]);
+
+    expect(Gate::forUser($this->student)->allows('delete', $comment))->toBeTrue();
+
+    // LessonPolicy::view returns a Response: a bare `&& view()` would always be true.
+    $this->course->update(['status' => CourseStatus::Draft, 'published_at' => null]);
+
+    expect(Gate::forUser($this->student)->allows('delete', $comment->fresh()))->toBeFalse();
 });
 
 it('hides a deleted comment without replies but keeps a placeholder for a deleted thread parent', function () {

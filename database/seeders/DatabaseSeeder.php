@@ -7,6 +7,7 @@ use App\Enums\CompletionSource;
 use App\Enums\CourseLevel;
 use App\Enums\CoverTone;
 use App\Enums\MemberRole;
+use App\Enums\SubmissionStatus;
 use App\Models\Category;
 use App\Models\Comment;
 use App\Models\Course;
@@ -17,6 +18,8 @@ use App\Models\Organization;
 use App\Models\Quiz;
 use App\Models\QuizChoice;
 use App\Models\QuizQuestion;
+use App\Models\Submission;
+use App\Models\SubmissionResult;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -68,7 +71,7 @@ class DatabaseSeeder extends Seeder
             'title' => 'Les fonctions',
             'content' => "Une **fonction** regroupe des instructions réutilisables.\n\n```python\ndef carre(x):\n    return x * x\n```",
         ]);
-        $this->sumExercise($functions);
+        $sum = $this->sumExercise($functions);
 
         $quizLesson = Lesson::factory()->for($course)->create([
             'position' => 3,
@@ -95,6 +98,8 @@ class DatabaseSeeder extends Seeder
 
         $student->enrolledCourses()->attach($course);
         $student->completedLessons()->attach($variables, ['source' => CompletionSource::Manual]);
+
+        $this->demoClass($organization, $course, $variables, $sum);
 
         $question = Comment::factory()->create([
             'lesson_id' => $functions->id,
@@ -153,7 +158,7 @@ class DatabaseSeeder extends Seeder
         return $user;
     }
 
-    private function sumExercise(Lesson $lesson): void
+    private function sumExercise(Lesson $lesson): Exercise
     {
         $exercise = Exercise::factory()->for($lesson)->create([
             'language' => CodeLanguage::Python,
@@ -167,6 +172,56 @@ class DatabaseSeeder extends Seeder
                 'expected_stdout' => "{$stdout}\n",
                 'is_hidden' => $hidden,
             ]);
+        }
+
+        return $exercise;
+    }
+
+    /**
+     * A few more students in the Python course, so the teacher's analytics page (#38) has
+     * something to show: completions and graded attempts at the sum exercise. Each attempt lists
+     * which of the three tests ('1 2', '-5 5', the hidden one) passed. Video curves are not
+     * seeded: they come from real viewing (playback events).
+     */
+    private function demoClass(Organization $organization, Course $course, Lesson $first, Exercise $sum): void
+    {
+        $tests = ExerciseTest::query()->whereBelongsTo($sum)->orderBy('position')->get();
+
+        $class = [
+            ['Camille Martin', [[true, false, true], [true, true, true]]],
+            ['Hugo Bernard', [[true, false, false], [true, false, true], [true, true, true]]],
+            ['Inès Petit', [[true, true, false], [true, true, false]]],
+            ['Nathan Durand', [[true, true, true]]],
+            ['Léa Moreau', []],
+        ];
+
+        foreach ($class as $index => [$name, $attempts]) {
+            $user = $this->member($organization, $name, 'eleve'.($index + 1).'@example.com', MemberRole::Student);
+            $user->enrolledCourses()->attach($course);
+
+            if ($attempts !== []) {
+                $user->completedLessons()->attach($first, ['source' => CompletionSource::Manual]);
+            }
+
+            foreach ($attempts as $attempt => $passed) {
+                $submission = Submission::factory()->for($sum)->for($user)->create([
+                    'status' => in_array(false, $passed, true) ? SubmissionStatus::Failed : SubmissionStatus::Passed,
+                    'tests_passed' => count(array_filter($passed)),
+                    'tests_total' => count($passed),
+                    'finished_at' => now()->subDays(3)->addHours($attempt),
+                ]);
+
+                foreach ($tests as $position => $test) {
+                    SubmissionResult::factory()->for($submission)->create([
+                        'exercise_test_id' => $test->id,
+                        'passed' => $passed[$position],
+                    ]);
+                }
+
+                if (! in_array(false, $passed, true)) {
+                    $user->completedLessons()->syncWithoutDetaching([$sum->lesson_id => ['source' => CompletionSource::Exercise]]);
+                }
+            }
         }
     }
 
