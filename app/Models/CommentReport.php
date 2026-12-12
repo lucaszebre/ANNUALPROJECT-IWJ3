@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['organization_id', 'comment_id', 'user_id', 'reason', 'resolved_at'])]
+#[Fillable(['organization_id', 'comment_id', 'user_id', 'reason', 'details', 'resolved_at'])]
 class CommentReport extends Model
 {
     /** @use HasFactory<CommentReportFactory> */

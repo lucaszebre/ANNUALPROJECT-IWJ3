@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\CompletionSource;
 use App\Enums\SubmissionStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\LessonCompletions;
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -25,7 +27,22 @@ class Submission extends Model
     /** @use HasFactory<SubmissionFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
-    /** @return BelongsTo<Exercise, $this> */
+    /**
+     * A submission that passes all its tests completes the exercise's lesson (data model 4.9).
+     * Runs when the sandbox job saves the final status. A teacher's reference run validates nothing.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (Submission $submission): void {
+            if ($submission->status === SubmissionStatus::Passed && ! $submission->is_reference && $submission->exercise?->lesson) {
+                LessonCompletions::record($submission->user_id, $submission->exercise->lesson, CompletionSource::Exercise);
+            }
+        });
+    }
+
+    /**
+     * @return BelongsTo<Exercise, $this>
+     */
     public function exercise(): BelongsTo
     {
         return $this->belongsTo(Exercise::class);
