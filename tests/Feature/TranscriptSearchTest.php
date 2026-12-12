@@ -55,7 +55,33 @@ beforeEach(function () {
         ]);
 });
 
-it('displays matching transcript segments for the lesson', function () {
+it('displays the transcript in chronological order and lets the user load more segments', function () {
+    TranscriptSegment::factory()
+        ->for($this->video)
+        ->create([
+            'start_ms' => 12_500,
+            'end_ms' => 18_000,
+            'text' => 'Premier passage de la transcription.',
+        ]);
+
+    TranscriptSegment::factory()
+        ->for($this->video)
+        ->create([
+            'start_ms' => 25_000,
+            'end_ms' => 30_000,
+            'text' => 'Deuxième passage de la transcription.',
+        ]);
+
+    Livewire::actingAs($this->student)
+        ->test(TranscriptSearch::class, ['lesson' => $this->lesson])
+        ->assertSee('Premier passage de la transcription.')
+        ->assertSee('Deuxième passage de la transcription.')
+        ->assertSee('00:00:12')
+        ->assertSee('00:00:25')
+        ->assertSee('2 segment(s)');
+});
+
+it('filters transcript segments by an accent-insensitive search', function () {
     TranscriptSegment::factory()
         ->for($this->video)
         ->create([
@@ -75,4 +101,16 @@ it('displays matching transcript segments for the lesson', function () {
         ->set('search', 'fonction recursive')
         ->assertSee('On écrit une fonction récursive en Python.')
         ->assertDontSee('La météo est particulièrement agréable aujourd’hui.');
+});
+
+it('does not expose a transcript to a user who cannot view its lesson', function () {
+    $outsider = User::factory()->create();
+
+    TranscriptSegment::factory()
+        ->for($this->video)
+        ->create(['text' => 'Passage strictement privé.']);
+
+    Livewire::actingAs($outsider)
+        ->test(TranscriptSearch::class, ['lesson' => $this->lesson])
+        ->assertForbidden();
 });

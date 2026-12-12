@@ -10,49 +10,42 @@
             <p class="text-2xs font-semibold uppercase tracking-wide text-primary">{{ $course->title }}</p>
             <h1 class="mt-2 text-title-lg">{{ $lesson->title }}</h1>
             @if ($lessonNumber !== null)
-                <p class="mt-2 text-sm text-muted">
-                    Leçon {{ $lessonNumber }} sur {{ $lessons->count() }}
-                </p>
+                <p class="mt-2 text-sm text-muted">Leçon {{ $lessonNumber }} sur {{ $lessons->count() }}</p>
             @endif
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div class="min-w-0 space-y-6">
-                <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
-                    @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
-                        <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
-                            <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
-                                @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
-                                    <track kind="subtitles" label="Sous-titres"
-                                        src="{{ route('videos.subtitles', $lesson->video) }}"
-                                        srclang="{{ $lesson->video->language->value }}">
-                                @endif
-                            </video>
-                            <div
-                                class="absolute bottom-16 right-3"
-                                x-show="!nativePlayback"
-                                x-cloak
-                            >
-                                <label for="video-quality" class="sr-only">Qualité vidéo</label>
-                                <select id="video-quality" x-ref="quality" x-on:change="changeQuality" class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white" aria-label="Qualité vidéo">
-                                    <option value="-1">Automatique</option>
-                                </select>
+                <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+                    <section class="min-w-0 overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
+                        @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
+                            <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
+                                <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
+                                    @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                        <track kind="subtitles" label="Sous-titres"
+                                            src="{{ route('videos.subtitles', $lesson->video) }}"
+                                            srclang="{{ $lesson->video->language->value }}">
+                                    @endif
+                                </video>
+                                <div class="absolute bottom-16 right-3" x-show="!nativePlayback" x-cloak>
+                                    <label for="video-quality" class="sr-only">Qualité vidéo</label>
+                                    <select id="video-quality" x-ref="quality" x-on:change="changeQuality" class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white" aria-label="Qualité vidéo">
+                                        <option value="-1">Automatique</option>
+                                    </select>
+                                </div>
+                                <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
                             </div>
-                            <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
-                        </div>
-                    @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
-                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">
-                            Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.
-                        </div>
-                    @elseif ($lesson->video)
-                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.</div>
-                    @else
-                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">Cette leçon ne contient pas de vidéo.</div>
-                    @endif
-                </section>
+                        @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
+                            <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.</div>
+                        @elseif ($lesson->video)
+                            <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.</div>
+                        @else
+                            <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">Cette leçon ne contient pas de vidéo.</div>
+                        @endif
+                    </section>
 
-                {{-- Recherche dans la transcription --}}
-                @livewire('lessons.transcript-search', ['lesson' => $lesson])
+                    @livewire('lessons.transcript-search', ['lesson' => $lesson])
+                </div>
 
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
@@ -72,9 +65,7 @@
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
                         @if (in_array($previousLesson->id, $lockedLessonIds, true))
-                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
-                                ← {{ $previousLesson->title }} <span class="sr-only">(leçon verrouillée)</span>
-                            </span>
+                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">← {{ $previousLesson->title }} <span class="sr-only">(leçon verrouillée)</span></span>
                         @else
                             <a href="{{ route('lessons.show', $previousLesson) }}" class="text-sm font-semibold text-primary hover:underline">← {{ $previousLesson->title }}</a>
                         @endif
@@ -83,9 +74,7 @@
                     @endif
                     @if ($nextLesson)
                         @if (in_array($nextLesson->id, $lockedLessonIds, true))
-                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
-                                {{ $nextLesson->title }} → <span class="sr-only">(leçon verrouillée)</span>
-                            </span>
+                            <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">{{ $nextLesson->title }} → <span class="sr-only">(leçon verrouillée)</span></span>
                         @else
                             <a href="{{ route('lessons.show', $nextLesson) }}" class="text-sm font-semibold text-primary hover:underline">{{ $nextLesson->title }} →</a>
                         @endif
@@ -134,9 +123,7 @@
                             <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
                         </form>
                     @else
-                        <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
-                            {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.
-                        </p>
+                        <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">{{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.</p>
                     @endif
                 @endif
             </aside>
