@@ -382,3 +382,18 @@ it('does not complete the lesson when a reference run passes', function () {
     Submission::factory()->for($exercise)->for($this->teacher)->create(['status' => SubmissionStatus::Passed]);
     expect($this->teacher->completedLessons()->count())->toBe(1);
 });
+
+it('links the lesson editor to its exercise', function () {
+    $this->get(route('teaching.lessons.edit', $this->lesson))
+        ->assertOk()
+        ->assertSee('Ajouter un exercice')
+        ->assertSee(route('lessons.exercise.edit', $this->lesson));
+
+    $exercise = Exercise::factory()->for($this->lesson)->create();
+    ExerciseTest::factory()->count(2)->sequence(['position' => 1], ['position' => 2])->for($exercise)->create();
+
+    $this->get(route('teaching.lessons.edit', $this->lesson))
+        ->assertOk()
+        ->assertSee('Modifier l’exercice')
+        ->assertSee('2 tests · Python');
+});
