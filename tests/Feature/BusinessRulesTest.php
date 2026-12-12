@@ -7,22 +7,35 @@
  * issue: turn it into a real test when that issue is done.
  */
 
+use App\Enums\CodeLanguage;
 use App\Enums\CommentStatus;
 use App\Enums\CourseStatus;
+use App\Enums\JobQueue;
 use App\Enums\MemberRole;
+use App\Enums\SubmissionStatus;
 use App\Enums\VideoStatus;
+use App\Jobs\RunSubmission;
+use App\Livewire\Lessons\CommentModeration;
+use App\Livewire\Lessons\LessonComments;
 use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Exercise;
+use App\Models\ExerciseTest;
 use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\Submission;
 use App\Models\User;
 use App\Models\Video;
+use App\Sandbox\SandboxRunner;
 use App\Support\CurrentOrganization;
 use Illuminate\Database\QueryException;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 
 function businessRulesMember(Organization $organization, MemberRole $role = MemberRole::Student): User
 {
@@ -30,6 +43,21 @@ function businessRulesMember(Organization $organization, MemberRole $role = Memb
     Membership::factory()->for($organization)->for($user)->create(['role' => $role]);
 
     return $user;
+}
+
+/**
+ * A Python submission to an exercise with one test that sends "1" and expects "1" back.
+ */
+function businessRulesSubmission(Lesson $lesson, int $timeLimitMs = 2000): Submission
+{
+    $exercise = Exercise::factory()->for($lesson)->create([
+        'language' => CodeLanguage::Python,
+        'time_limit_ms' => $timeLimitMs,
+        'memory_limit_mb' => 128,
+    ]);
+    ExerciseTest::factory()->for($exercise)->create(['stdin' => "1\n", 'expected_stdout' => "1\n"]);
+
+    return Submission::factory()->for($exercise)->create(['code' => 'print(input())']);
 }
 
 beforeEach(function () {
@@ -67,7 +95,11 @@ describe('a user must be logged in to comment, submit code or access private con
         $this->assertDatabaseCount('lesson_completions', 0);
     });
 
-    it('refuses a comment from a visitor')->todo(issue: 24);
+    it('refuses a comment from a visitor', function () {
+        Livewire::test(LessonComments::class, ['lesson' => $this->lesson])->assertForbidden();
+
+        expect($this->lesson->comments()->count())->toBe(0);
+    });
 
     it('refuses a code submission from a visitor')->todo(issue: 30);
 });
@@ -211,19 +243,91 @@ describe('a lesson stays locked until its prerequisites are validated; prerequis
         $this->lesson->prerequisites()->attach($this->lesson);
     })->throws(QueryException::class, 'lesson_prerequisites_not_self');
 
-    it('refuses a cycle between several lessons (A → B → A)')->todo(issue: 34);
+    it('refuses prerequisites that would close :dataset', function (int $length) {
+        // A chain where each lesson requires the previous one; the first one requiring the last closes the loop.
+        $last = $this->lesson;
 
-    it('refuses a longer cycle (A → B → C → A)')->todo(issue: 34);
+        foreach (range(2, $length) as $ignored) {
+            $next = Lesson::factory()->for($this->course)->create();
+            $next->prerequisites()->attach($last);
+            $last = $next;
+        }
 
-    it('refuses a prerequisite from another course')->todo(issue: 34);
+        $this->actingAs($this->teacher)
+            ->put(route('lessons.prerequisites.update', $this->lesson), ['prerequisite_ids' => [$last->id]])
+            ->assertSessionHasErrors('prerequisite_ids');
+
+        expect($this->lesson->prerequisites()->count())->toBe(0);
+    })->with([
+        'a cycle of two lessons (A → B → A)' => 2,
+        'a cycle of three lessons (A → B → C → A)' => 3,
+    ]);
+
+    it('accepts prerequisites that form no cycle', function () {
+        $second = Lesson::factory()->for($this->course)->create();
+
+        $this->actingAs($this->teacher)
+            ->put(route('lessons.prerequisites.update', $second), ['prerequisite_ids' => [$this->lesson->id]])
+            ->assertSessionHasNoErrors();
+
+        expect($second->prerequisites()->pluck('lessons.id')->all())->toBe([$this->lesson->id]);
+    });
+
+    it('refuses a prerequisite from another course', function () {
+        $otherCourse = Course::factory()->for($this->organization)->create(['owner_id' => $this->teacher->id]);
+        $foreign = Lesson::factory()->for($otherCourse)->create();
+
+        $this->actingAs($this->teacher)
+            ->put(route('lessons.prerequisites.update', $this->lesson), ['prerequisite_ids' => [$foreign->id]])
+            ->assertSessionHasErrors('prerequisite_ids');
+
+        expect($this->lesson->prerequisites()->count())->toBe(0);
+    });
 });
 
 describe('submitted code only runs in an isolated sandbox, with no network and with CPU, memory and time limits', function () {
-    it('runs submitted code only in the RunSubmission job, on the sandbox queue')->todo(issue: 28);
+    // Real Docker runs (no network, limits enforced) are in tests/Integration/SandboxRunnerTest.php.
+    arch('runs submitted code only from the RunSubmission job')
+        ->expect(SandboxRunner::class)
+        ->toOnlyBeUsedIn(RunSubmission::class);
 
-    it('gives the sandbox container no network access')->todo(issue: 28);
+    it('grades submitted code on the sandbox queue, never in the web request', function () {
+        Queue::fake();
+        $submission = businessRulesSubmission($this->lesson);
 
-    it('stops code that goes over the CPU, memory or time limit and marks the submission')->todo(issue: 28);
+        RunSubmission::dispatch($submission);
+
+        Queue::assertPushedOn(JobQueue::Sandbox->value, RunSubmission::class);
+        expect($submission->refresh()->status)->toBe(SubmissionStatus::Queued);
+    });
+
+    it('runs the code in a container with no network and with CPU, memory and time limits', function () {
+        Process::fake(fn () => Process::result("1\n"));
+        $submission = businessRulesSubmission($this->lesson);
+
+        RunSubmission::dispatchSync($submission);
+
+        Process::assertRan(function (PendingProcess $process) {
+            $command = implode(' ', (array) $process->command);
+
+            return collect([
+                '--network none', '--cpus 0.5', '--memory 128m', '--memory-swap 128m',
+                '--pids-limit 64', '--read-only', '--cap-drop ALL', 'SANDBOX_TIMEOUT=2.000',
+            ])->every(fn (string $flag) => str_contains($command, $flag));
+        });
+        expect($submission->refresh()->status)->toBe(SubmissionStatus::Passed);
+    });
+
+    it('fails a submission killed at its time limit and marks the test as timed out', function () {
+        // 137 = SIGKILL, which the container's run script sends at the time limit.
+        Process::fake(fn () => Process::result('', '', 137));
+        $submission = businessRulesSubmission($this->lesson, timeLimitMs: 0);
+
+        RunSubmission::dispatchSync($submission);
+
+        expect($submission->refresh()->status)->toBe(SubmissionStatus::Failed)
+            ->and($submission->results()->sole()->timed_out)->toBeTrue();
+    });
 });
 
 describe('comments must follow moderation rules', function () {
@@ -250,11 +354,64 @@ describe('comments must follow moderation rules', function () {
             ->and(Gate::forUser($this->teacher)->allows('view', $comment))->toBeFalse();
     });
 
-    it('rejects a comment that fails the content filter')->todo(issue: 24);
+    it('hides a comment that fails the content filter until a moderator reviews it', function () {
+        app(CurrentOrganization::class)->set($this->organization->id);
+        config(['comments.banned_words' => ['interdit']]);
 
-    it('lets a student report a comment')->todo(issue: 24);
+        Livewire::actingAs($this->student)
+            ->test(LessonComments::class, ['lesson' => $this->lesson])
+            ->set('body', 'Un mot interdit ici.')
+            ->call('postComment')
+            ->assertHasNoErrors()
+            ->assertDontSee('Un mot interdit ici.');
 
-    it('only allows one level of replies')->todo(issue: 24);
+        expect(Comment::query()->sole()->status)->toBe(CommentStatus::Hidden);
+
+        Livewire::actingAs($this->teacher)
+            ->test(CommentModeration::class, ['lesson' => $this->lesson])
+            ->assertSee('Un mot interdit ici.');
+    });
+
+    it('lets a student report a comment to the moderators of the course', function () {
+        app(CurrentOrganization::class)->set($this->organization->id);
+        $author = businessRulesMember($this->organization);
+        $this->course->students()->attach($author);
+        $comment = Comment::factory()->for($this->lesson)->for($author, 'user')->create();
+
+        Livewire::actingAs($this->student)
+            ->test(LessonComments::class, ['lesson' => $this->lesson])
+            ->call('startReport', $comment->id)
+            ->set('reportReason', 'offensive')
+            ->call('report')
+            ->assertHasNoErrors();
+
+        expect($comment->reports()->sole())
+            ->user_id->toBe($this->student->id)
+            ->reason->toBe('offensive');
+
+        Livewire::actingAs($this->teacher)
+            ->test(CommentModeration::class, ['lesson' => $this->lesson])
+            ->assertSee($comment->body);
+    });
+
+    it('only allows one level of replies', function () {
+        app(CurrentOrganization::class)->set($this->organization->id);
+        $comment = Comment::factory()->for($this->lesson)->for($this->student, 'user')->create();
+
+        $component = Livewire::actingAs($this->teacher)
+            ->test(LessonComments::class, ['lesson' => $this->lesson])
+            ->set('replyBody', 'Une réponse.')
+            ->call('reply', $comment->id)
+            ->assertHasNoErrors();
+
+        $reply = $comment->replies()->sole();
+
+        $component->set('replyBody', 'Une réponse à la réponse.')
+            ->call('reply', $reply->id)
+            ->assertForbidden();
+
+        expect($reply->replies()->count())->toBe(0);
+    });
 });
 
 describe('teachers can only edit their own courses, unless they are an administrator', function () {
