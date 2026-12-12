@@ -19,6 +19,9 @@ class Lesson extends Model
     /** @use HasFactory<LessonFactory> */
     use BelongsToOrganization, HasFactory, HasUuids;
 
+    /**
+     * @return BelongsTo<Course, $this>
+     */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);

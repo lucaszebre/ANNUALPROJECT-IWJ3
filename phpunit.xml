@@ -22,20 +22,29 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_LOCALE" value="fr" force="true"/>
         <env name="APP_URL" value="http://localhost:8000"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="pgsql"/>
-        <env name="DB_DATABASE" value="app_testing"/>
+        <env name="DB_DATABASE" value="app_testing" force="true"/>
         <env name="DB_URL" value=""/>
         <env name="FILESYSTEM_DISK" value="local" />
-        <env name="MAIL_MAILER" value="array"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!--
+            The app container sets DB_DATABASE=app and MAIL_MAILER=smtp as real environment
+            variables. Laravel reads $_SERVER first, which <env force> does not change: without
+            these lines the tests ran on the dev database and wiped it (#96). TestCase also
+            refuses a database whose name does not end with _testing.
+        -->
+        <server name="DB_DATABASE" value="app_testing"/>
+        <server name="MAIL_MAILER" value="array"/>
     </php>
 </phpunit>

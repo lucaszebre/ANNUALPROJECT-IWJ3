@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\VideoStatus;
+use App\Jobs\DeleteVideoFiles;
 use App\Jobs\TranscodeVideo;
 use App\Jobs\TranscribeVideo;
 use App\Models\Video;
@@ -15,9 +16,9 @@ use Illuminate\Support\Facades\Storage;
  * Fakes ffprobe and ffmpeg. The fake ffmpeg writes small files where the real one would,
  * so the upload, the paths and the sizes are tested for real.
  */
-function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125.4, bool $audio = true, bool $ffmpegFails = false, int $rotation = 0): void
+function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125.4, bool $audio = true, bool $ffmpegFails = false, int $rotation = 0, ?Closure $whileTranscoding = null): void
 {
-    Process::fake(function (PendingProcess $process) use ($width, $height, $duration, $audio, $ffmpegFails, $rotation) {
+    Process::fake(function (PendingProcess $process) use ($width, $height, $duration, $audio, $ffmpegFails, $rotation, $whileTranscoding) {
         $command = $process->command;
 
         if ($command[0] === 'ffprobe') {
@@ -27,6 +28,10 @@ function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125
             }
 
             return Process::result(json_encode(['streams' => $streams, 'format' => ['duration' => (string) $duration]]));
+        }
+
+        if ($whileTranscoding !== null) {
+            $whileTranscoding();
         }
 
         if ($ffmpegFails) {
@@ -178,4 +183,19 @@ it('swaps the width and height of a rotated phone video', function () {
     expect(Storage::disk('s3')->get('organizations/org/videos/abc/hls/master.m3u8'))
         ->toContain('RESOLUTION=202x360')
         ->toContain('RESOLUTION=406x720');
+});
+
+it('uploads nothing when the video is deleted while it is transcoded', function () {
+    // The worst order: the video is deleted and its folder cleaned up before ffmpeg finishes.
+    fakeFfmpeg(whileTranscoding: function () {
+        Video::whereKey($this->video->id)->first()?->delete();
+        (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
+    });
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect(Video::whereKey($this->video->id)->exists())->toBeFalse()
+        ->and(Storage::disk('s3')->allFiles('organizations/org/videos/abc'))->toBe([])
+        ->and(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
+    Queue::assertNotPushed(TranscribeVideo::class);
 });

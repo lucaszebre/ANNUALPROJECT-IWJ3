@@ -4,10 +4,16 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\LearningController;
+use App\Http\Controllers\LessonController;
+use App\Http\Controllers\LessonOrderController;
+use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
+use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +34,15 @@ Route::middleware('auth')->group(function (): void {
 
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+        Route::get('/mes-apprentissages', LearningController::class)->name('learning');
+
+        Route::get('/lessons/{lesson}', [LessonPageController::class, 'show'])
+            ->name('lessons.show');
+        Route::post('/lessons/{lesson}/complete', [LessonPageController::class, 'complete'])
+            ->name('lessons.complete');
+        Route::delete('/lessons/{lesson}/complete', [LessonPageController::class, 'uncomplete'])
+            ->name('lessons.uncomplete');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
@@ -58,6 +73,30 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('category')->name('admin.categories.update');
         Route::delete('/admin/categories/{category}', [CategoryController::class, 'destroy'])
             ->whereUuid('category')->name('admin.categories.destroy');
+
+        Route::post('/courses/{course}/lessons', [LessonController::class, 'store'])
+            ->whereUuid('course')->name('lessons.store');
+        Route::put('/courses/{course}/lessons/order', [LessonOrderController::class, 'update'])
+            ->whereUuid('course')->name('lessons.reorder');
+        Route::put('/lessons/{lesson}', [LessonController::class, 'update'])
+            ->whereUuid('lesson')->name('lessons.update');
+        Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])
+            ->whereUuid('lesson')->name('lessons.destroy');
+
+        Route::get('/teaching', [TeachingController::class, 'index'])->name('teaching');
+        Route::get('/teaching/courses/create', [TeachingController::class, 'createCourse'])
+            ->name('teaching.courses.create');
+        Route::get('/teaching/courses/{course}', [TeachingController::class, 'editCourse'])
+            ->whereUuid('course')->name('teaching.courses.edit');
+        Route::get('/teaching/lessons/{lesson}', [TeachingController::class, 'editLesson'])
+            ->whereUuid('lesson')->name('teaching.lessons.edit');
+
+        Route::post('/teaching/markdown-preview', MarkdownPreviewController::class)
+            ->middleware('throttle:60,1')->name('teaching.markdown-preview');
+
+        // The page polls this while the video is being transcoded.
+        Route::get('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'show'])
+            ->whereUuid('lesson')->name('lessons.video.show');
     });
 });
 
