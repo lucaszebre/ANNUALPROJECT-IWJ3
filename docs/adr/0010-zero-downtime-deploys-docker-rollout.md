@@ -33,7 +33,7 @@ Options 3 and 4 solve the same problem with a registry, a CI image build for ARM
 ## Consequences
 - **Positive:** no visible outage on deploy, automatic rollback if the new `app` never becomes healthy, no new service or registry, and the same `compose.prod.yml` for the first install and for deploys.
 - **Migrations must be backward compatible:** they run while the old version still serves. A breaking change (renaming or dropping a column) is split over two deploys (expand, then contract).
-- **Queue workers:** on deploy they get SIGTERM and finish their current job within `stop_grace_period` (60 s for `default`, 5 min for transcoding and transcription). A longer job is killed and only retried after `retry_after` (2 h, ADR-0006). This is acceptable for now; we avoid deploying while a long video is being processed.
+- **Queue workers:** on deploy they get SIGTERM and finish their current job within `stop_grace_period` (60 s for `default`, 5 min for transcoding and transcription). A longer job is killed and becomes available again after `retry_after` (3900 s, ADR-0006). This is acceptable because jobs are idempotent; deploys are not held open for a long transcription.
 - **Caddy is still a single container:** changing its image or ports (not its Caddyfile) restarts it, with a one-second outage.
 - **This updates ADR-0008:** the `web` image with `public/` baked in is no longer used in production; Caddy reads `public/` from the `public-assets` volume.
 - **Migration path:** if the platform outgrows one server, option 3 is the next step: images built in CI and pushed to GHCR, then `docker stack deploy` on several nodes.

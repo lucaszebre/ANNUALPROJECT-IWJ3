@@ -67,6 +67,7 @@ class Video extends Model
         return $this->belongsTo(Lesson::class);
     }
 
+    /** @return HasMany<TranscriptSegment, $this> */
     public function transcriptSegments(): HasMany
     {
         return $this->hasMany(TranscriptSegment::class)->orderBy('start_ms');
@@ -98,6 +99,11 @@ class Video extends Model
             $this->thumbnail_path,
             now()->addMinutes(config('videos.playback_url_ttl_minutes')),
         );
+    }
+
+    public function subtitlesPath(): string
+    {
+        return dirname($this->source_path).'/subtitles.vtt';
     }
 
     /**

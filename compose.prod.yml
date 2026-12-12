@@ -111,7 +111,16 @@ services:
 
   queue-transcription:
     <<: *php-service
+    image: app-transcription-prod
+    pull_policy: never
+    build:
+      context: .
+      target: transcription
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.5}
+        NODE_VERSION: ${NODE_VERSION:-24}
     command: ["php", "artisan", "queue:work", "database_long", "--queue=transcription", "--timeout=3600", "--tries=2", "--sleep=3", "--max-time=7200"]
+    cpus: 2.0
     stop_grace_period: 5m
 
   scheduler:
