@@ -25,11 +25,12 @@ class LessonPageController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $progress = new CourseProgress($course, $user);
+        $progress = CourseProgress::shared($course, $user);
         $isEnrolledStudent = $this->isEnrolledStudent($user, $course);
 
         // Before the policy: LessonPolicy also denies a locked lesson (403), but an enrolled
         // student is better served by the course programme, which shows what to finish first.
+        // Nothing leaks: courses.show authorises on its own.
         if ($isEnrolledStudent && ! $progress->isUnlocked($lesson)) {
             return redirect()->to(route('courses.show', $course).'#programme');
         }
@@ -43,6 +44,8 @@ class LessonPageController extends Controller
         $completedIds = $lessons
             ->filter(fn (Lesson $item) => $progress->isCompleted($item))
             ->modelKeys();
+        // Only enrolled students and the course's teachers get here (CoursePolicy::view): a
+        // student who is not enrolled opens no lesson at all. Teachers see every lesson.
         $lockedLessonIds = $isEnrolledStudent
             ? $lessons->filter(fn (Lesson $item) => ! $progress->isUnlocked($item))->modelKeys()
             : [];

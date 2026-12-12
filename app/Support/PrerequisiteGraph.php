@@ -4,16 +4,14 @@ namespace App\Support;
 
 use App\Models\Course;
 use App\Models\Lesson;
-use App\Models\User;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The prerequisites of a course's lessons form a directed acyclic graph (docs/data-model.md, 4.8):
  * an edge lesson → prerequisite means "complete the prerequisite first". This service is the only
- * way to change the edges, so no cycle can be saved, and it tells which lessons a student has
- * not unlocked yet. Unlocking is computed from lesson_completions, never stored.
+ * way to change the edges, so no cycle can be saved. Which lessons a student has unlocked is
+ * computed from lesson_completions by CourseProgress, never stored.
  */
 final class PrerequisiteGraph
 {
@@ -75,57 +73,6 @@ final class PrerequisiteGraph
 
             $this->sync($lesson, [...$current, $prerequisite->id], $errorKey);
         });
-    }
-
-    /**
-     * The prerequisites of the lesson the user has not completed yet, in course order. The lesson
-     * is unlocked for the user when this is empty.
-     *
-     * @return Collection<int, Lesson>
-     */
-    public function missingFor(User $user, Lesson $lesson): Collection
-    {
-        return $lesson->prerequisites()
-            ->whereDoesntHave('completedBy', fn ($query) => $query->whereKey($user->id))
-            ->orderBy('position')
-            ->get();
-    }
-
-    public function isUnlockedFor(User $user, Lesson $lesson): bool
-    {
-        return $this->missingFor($user, $lesson)->isEmpty();
-    }
-
-    /**
-     * For a page that lists every lesson of a course (course page, lesson navigation): the
-     * locked lessons, each with the prerequisites still to complete. Two queries for the whole course.
-     *
-     * @return array<string, list<Lesson>> lesson id => missing prerequisites; unlocked lessons are absent
-     */
-    public function lockedLessons(User $user, Course $course): array
-    {
-        /** @var Collection<int, Lesson> $lessons */
-        $lessons = $course->lessons()->with('prerequisites:id,title,position')->get();
-
-        $completed = array_flip(
-            $user->completedLessons()->where('lessons.course_id', $course->id)->pluck('lessons.id')->all(),
-        );
-
-        $locked = [];
-
-        foreach ($lessons as $lesson) {
-            $missing = $lesson->prerequisites
-                ->reject(fn (Lesson $prerequisite) => isset($completed[$prerequisite->id]))
-                ->sortBy('position')
-                ->values()
-                ->all();
-
-            if ($missing !== []) {
-                $locked[$lesson->id] = $missing;
-            }
-        }
-
-        return $locked;
     }
 
     /**

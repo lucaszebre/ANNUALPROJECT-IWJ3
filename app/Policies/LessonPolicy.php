@@ -5,13 +5,11 @@ namespace App\Policies;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
-use App\Support\PrerequisiteGraph;
+use App\Support\CourseProgress;
 use Illuminate\Auth\Access\Response;
 
 class LessonPolicy
 {
-    public function __construct(private PrerequisiteGraph $graph) {}
-
     /**
      * Whoever can see the course sees its lessons; students only once their prerequisites are
      * completed. Whoever manages the course sees every lesson, locked or not.
@@ -29,7 +27,8 @@ class LessonPolicy
             return Response::allow();
         }
 
-        $missing = $this->graph->missingFor($user, $lesson);
+        // The rule of the course and lesson pages (CourseProgress), so they never disagree.
+        $missing = CourseProgress::shared($course, $user)->missingPrerequisites($lesson);
 
         if ($missing->isNotEmpty()) {
             return Response::deny(__('Complete these lessons first: :lessons.', [

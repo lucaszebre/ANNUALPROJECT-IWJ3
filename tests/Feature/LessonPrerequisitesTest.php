@@ -7,11 +7,12 @@ use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
+use App\Support\CourseProgress;
 use App\Support\CurrentOrganization;
 use App\Support\PrerequisiteGraph;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 
@@ -36,6 +37,8 @@ beforeEach(function () {
 function complete(User $user, Lesson $lesson): void
 {
     $user->completedLessons()->attach($lesson, ['source' => CompletionSource::Manual]);
+    // Written directly here, so clear what LessonCompletions would have cleared.
+    CourseProgress::forgetShared();
 }
 
 function validationMessage(Closure $callback): string
@@ -102,18 +105,6 @@ describe('the graph', function () {
 
         expect($this->d->prerequisites()->pluck('title')->sort()->values()->all())->toBe(['A', 'B']);
     });
-
-    it('lists the locked lessons of a course with what is left to complete', function () {
-        $this->graph->sync($this->b, [$this->a->id]);
-        $this->graph->sync($this->d, [$this->b->id, $this->c->id]);
-        complete($this->student, $this->c);
-
-        $locked = $this->graph->lockedLessons($this->student, $this->course);
-
-        expect(array_keys($locked))->toEqualCanonicalizing([$this->b->id, $this->d->id])
-            ->and(collect($locked[$this->b->id])->pluck('title')->all())->toBe(['A'])
-            ->and(collect($locked[$this->d->id])->pluck('title')->all())->toBe(['B']);
-    });
 });
 
 describe('unlocking', function () {
@@ -138,21 +129,63 @@ describe('unlocking', function () {
         expect(Gate::forUser($this->student)->allows('view', $this->c))->toBeTrue();
     });
 
-    it('answers 403 to a request for the locked lesson, and 200 once it is unlocked', function () {
-        // The lesson page (#23) authorises with the same policy: a stand-in route checks the HTTP status.
-        Route::middleware(['web', 'auth'])->get('/_test/lessons/{lesson}', function (Lesson $lesson) {
-            Gate::authorize('view', $lesson);
-
-            return 'ok';
-        });
+    it('sends a student to the programme from a locked lesson page, and opens it once unlocked', function () {
         $this->graph->sync($this->b, [$this->a->id]);
         $this->actingAs($this->student)->withSession(['current_organization_id' => $this->organization->id]);
 
-        $this->get("/_test/lessons/{$this->b->id}")->assertForbidden();
+        $this->get(route('lessons.show', $this->b))
+            ->assertRedirect(route('courses.show', $this->course).'#programme');
 
         complete($this->student, $this->a);
 
-        $this->get("/_test/lessons/{$this->b->id}")->assertOk();
+        $this->get(route('lessons.show', $this->b))->assertOk();
+    });
+
+    it('opens no lesson to a student who is not enrolled, locked or not', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+        $visitor = User::factory()->create();
+        Membership::factory()->for($this->organization)->for($visitor)->create();
+        $this->actingAs($visitor)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->get(route('lessons.show', $this->a))->assertForbidden();
+        $this->get(route('lessons.show', $this->b))->assertForbidden();
+    });
+
+    it('shows an enrolled student which lessons are still locked', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+        $this->actingAs($this->student)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->get(route('lessons.show', $this->a))
+            ->assertOk()
+            ->assertSee('B <span class="sr-only">(leçon verrouillée)</span>', false);
+    });
+
+    it('opens every lesson page to the course owner', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->get(route('lessons.show', $this->b))
+            ->assertOk()
+            ->assertDontSee('(leçon verrouillée)');
+    });
+
+    it('checks the prerequisites once per page, not once per comment', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+        complete($this->student, $this->a);
+        $this->actingAs($this->student)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $queries = function (int $comments): int {
+            Comment::query()->delete();
+            Comment::factory()->count($comments)->for($this->b)->create();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('lessons.show', $this->b))->assertOk();
+            DB::disableQueryLog();
+
+            return collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'lesson_prerequisites'))->count();
+        };
+
+        expect($queries(1))->toBe($queries(6));
     });
 
     it('opens a lesson with no prerequisites', function () {
