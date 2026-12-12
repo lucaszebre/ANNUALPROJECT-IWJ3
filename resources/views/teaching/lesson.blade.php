@@ -75,6 +75,17 @@
                     </div>
                 </x-card>
 
+                <x-card title="Exercice">
+                    @if ($lesson->exercise)
+                        <p class="text-sm text-muted">{{ trans_choice(':count test|:count tests', $lesson->exercise->tests_count) }} · {{ $lesson->exercise->language->name }}. L’élève valide la leçon en réussissant tous les tests.</p>
+                    @else
+                        <p class="text-sm text-muted">Aucun exercice. Ajoutez-en un : l’élève validera la leçon en réussissant tous ses tests.</p>
+                    @endif
+                    <x-slot:actions>
+                        <x-button variant="secondary" :href="route('lessons.exercise.edit', $lesson)">{{ $lesson->exercise ? 'Modifier l’exercice' : 'Ajouter un exercice' }}</x-button>
+                    </x-slot:actions>
+                </x-card>
+
                 <x-card title="Zone de danger">
                     @error('lesson') <x-alert type="error">{{ $message }}</x-alert> @enderror
                     <x-slot:actions>

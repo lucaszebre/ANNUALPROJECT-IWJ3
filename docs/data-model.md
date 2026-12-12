@@ -203,6 +203,7 @@ erDiagram
         text solution_code "hidden from students"
         int time_limit_ms
         int memory_limit_mb
+        timestamp content_changed_at "last change of code, limits or tests"
     }
     exercise_tests {
         uuid id PK
@@ -219,6 +220,7 @@ erDiagram
         uuid exercise_id FK
         uuid user_id FK
         text code
+        bool is_reference "teacher's run of the reference solution"
         string status "SubmissionStatus: queued | running | passed | failed | error"
         int tests_passed
         int tests_total
@@ -450,6 +452,8 @@ TranscriptSegment::whereRaw(
 - A test is a row with `stdin` and `expected_stdout`: the sandbox runs the student's program, sends `stdin`, compares the output. It works the same for every language, and the sandbox image does not need a test framework.
 - `is_hidden` tests and `solution_code` never leave the server (excluded with `$hidden` on the model and in API resources). Students see whether a hidden test passed, not its content.
 - One `submission_results` row per test gives the teacher the failure rate **per test**, not only per exercise.
+- The teacher checks the exercise by running `solution_code` through the same pipeline (#29): a submission with `is_reference = true`, graded by `RunSubmission`. It counts in the organisation's code-run quota (it is a real execution) but validates no lesson. **Analytics (#37) must filter `is_reference = false`**, or the teacher's runs would count in the failure rates. The solution counts as verified while its latest reference run passed and is newer than `exercises.content_changed_at`, which the form sets whenever the code, limits or tests change.
+- Tests are updated in place by id when the teacher edits them, so students keep their results; a removed test deletes its results (cascade).
 
 ### 4.8 Learning path: prerequisites as a graph
 
