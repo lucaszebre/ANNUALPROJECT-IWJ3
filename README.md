@@ -81,11 +81,11 @@ flowchart TB
     browser([Browser]) -->|HTTPS| caddy[Caddy]
     caddy --> app[Laravel app<br/>Blade + Livewire]
     app -->|dispatch| queue[[jobs table<br/>three named queues]]
-    queue --> transcode & transcribe & sandbox
+    queue --> transcoding & transcription & sandbox
     subgraph workers [Queue workers]
         direction LR
-        transcode[transcode<br/>ffmpeg → HLS]
-        transcribe[transcribe<br/>Whisper]
+        transcoding[transcoding<br/>ffmpeg → HLS]
+        transcription[transcription<br/>Whisper]
         sandbox[sandbox<br/>run student code]
     end
     sandbox -->|docker socket proxy| runner[Ephemeral container<br/>no network, CPU/RAM/time limits]
@@ -184,6 +184,10 @@ application).
 - Three queue workers run: `queue` for short jobs (`default`), `queue-transcoding` and `queue-transcription` (`database_long` connection). One worker per long queue, so a transcription never holds up a transcoding (ADR-0006).
 - Inside the containers the services are reached by name (`postgres`, `garage`, `mailpit`); these overrides live in `compose.yml`, so `.env` can keep `127.0.0.1` values for tools run on your machine.
 - Production uses the `app` and `web` targets of the `Dockerfile` (code baked in, no bind mounts).
+
+## Operations
+
+Production (https://codecampus.fun) is deployed from `develop` and checked every 5 minutes from outside the VPS; an outage opens an `incident` issue assigned to the team. Deploys, monitoring, incident steps and the presentation freeze: [docs/operations.md](docs/operations.md).
 
 ## Deliverables
 

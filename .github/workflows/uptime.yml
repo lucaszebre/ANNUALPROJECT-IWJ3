@@ -1,0 +1,74 @@
+name: Uptime
+
+# Checks production from outside the VPS every 5 minutes (#45). When it is down, opens an
+# "incident" issue assigned to the team (GitHub notifies them); when it is back, closes it.
+# Test the failure path: run it by hand with a broken site_url. That opens an incident, and the
+# next scheduled run closes it.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: Site to check
+        default: https://codecampus.fun
+      s3_url:
+        description: Object storage to check
+        default: https://s3.codecampus.fun
+
+permissions:
+  contents: read
+  issues: write
+
+# A slow run must not overlap the next one and open two incidents.
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+env:
+  INCIDENT_LABEL: incident
+  INCIDENT_TITLE: Production is down
+  INCIDENT_ASSIGNEES: lucaszebre,Paulineente,YohanetYoyo
+
+jobs:
+  check:
+    name: Check production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the checks
+        id: checks
+        env:
+          SITE_URL: ${{ inputs.site_url || 'https://codecampus.fun' }}
+          S3_URL: ${{ inputs.s3_url || 'https://s3.codecampus.fun' }}
+        run: |
+          set +e
+          scripts/uptime-check.sh "$SITE_URL" "$S3_URL" > report.md
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or close the incident
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.checks.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open_issue="$(gh issue list --state open --label "$INCIDENT_LABEL" --json number --jq '.[0].number // empty')"
+
+          if [ "$STATUS" != "0" ]; then
+            if [ -n "$open_issue" ]; then
+              echo "Incident #$open_issue is already open."
+            else
+              gh label create "$INCIDENT_LABEL" --color B60205 --description "Production outage (Uptime workflow)" --force
+              printf '%s\n\n%s\n' "$(cat report.md)" "Run: $RUN_URL. This issue closes itself when the checks pass again." > body.md
+              gh issue create --title "$INCIDENT_TITLE" --label "$INCIDENT_LABEL" --assignee "$INCIDENT_ASSIGNEES" --body-file body.md
+            fi
+            exit 1
+          fi
+
+          if [ -n "$open_issue" ]; then
+            gh issue close "$open_issue" --comment "Back up: $(head -1 report.md) Run: $RUN_URL"
+          fi
