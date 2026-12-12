@@ -2,7 +2,10 @@
     <div class="page-x pt-[30px] pb-16">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <h1 class="text-[clamp(2rem,5vw,3rem)] leading-[1.22]">Mes cours</h1>
-            <x-button :href="route('teaching.courses.create')">Nouveau cours</x-button>
+            <div class="flex flex-wrap gap-3">
+                <x-button variant="secondary" :href="route('teaching.analytics')">Statistiques</x-button>
+                <x-button :href="route('teaching.courses.create')">Nouveau cours</x-button>
+            </div>
         </div>
 
         @if ($courses->isEmpty())

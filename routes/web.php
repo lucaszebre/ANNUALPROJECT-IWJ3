@@ -14,6 +14,7 @@ use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TeachingAnalyticsController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
@@ -85,6 +86,7 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('lesson')->name('lessons.destroy');
 
         Route::get('/teaching', [TeachingController::class, 'index'])->name('teaching');
+        Route::get('/teaching/analytics', TeachingAnalyticsController::class)->name('teaching.analytics');
         Route::get('/teaching/courses/create', [TeachingController::class, 'createCourse'])
             ->name('teaching.courses.create');
         Route::get('/teaching/courses/{course}', [TeachingController::class, 'editCourse'])
