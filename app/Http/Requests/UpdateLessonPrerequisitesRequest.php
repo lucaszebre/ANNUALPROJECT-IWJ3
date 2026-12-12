@@ -16,6 +16,17 @@ class UpdateLessonPrerequisitesRequest extends FormRequest
     }
 
     /**
+     * An HTML form sends nothing when every box is unticked: that means "no prerequisites".
+     * A JSON client still has to send the key (present).
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! $this->isJson() && ! $this->has('prerequisite_ids')) {
+            $this->merge(['prerequisite_ids' => []]);
+        }
+    }
+
+    /**
      * Same course, no self-reference and no cycle are checked by PrerequisiteGraph, in the
      * transaction that saves the edges.
      *
