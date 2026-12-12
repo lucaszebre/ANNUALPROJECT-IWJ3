@@ -7,6 +7,7 @@ use App\Enums\CoverTone;
 use App\Models\Category;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Support\PrerequisiteGraph;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -51,13 +52,18 @@ class TeachingController extends Controller
         return view('teaching.course', ['course' => $course, 'categories' => $this->categories()]);
     }
 
-    public function editLesson(Lesson $lesson): View
+    public function editLesson(Lesson $lesson, PrerequisiteGraph $graph): View
     {
         Gate::authorize('update', $lesson);
 
-        $lesson->load(['course', 'video']);
+        $lesson->load(['course', 'video', 'prerequisites']);
 
-        return view('teaching.lesson', ['lesson' => $lesson]);
+        return view('teaching.lesson', [
+            'lesson' => $lesson,
+            'otherLessons' => $lesson->course->lessons()->whereKeyNot($lesson->id)->get(['id', 'title', 'position']),
+            'prerequisiteIds' => $lesson->prerequisites->pluck('id')->all(),
+            'dependentIds' => $graph->dependentsOf($lesson),
+        ]);
     }
 
     /** @return array<string, string> */

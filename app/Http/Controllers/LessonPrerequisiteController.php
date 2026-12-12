@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
 /**
- * The teacher picks the lessons to complete before this one (the course editor's form, #19).
+ * The teacher picks the lessons to complete before this one (the "Prérequis" card of the lesson editor).
  */
 class LessonPrerequisiteController extends Controller
 {
@@ -26,6 +26,6 @@ class LessonPrerequisiteController extends Controller
             ]);
         }
 
-        return back()->with('status', __('Prerequisites saved.'));
+        return back()->with('toast', __('Prerequisites saved.'));
     }
 }
