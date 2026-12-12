@@ -25,8 +25,6 @@ class LessonPageController extends Controller
         $course = $lesson->course;
         abort_if($course === null, 404);
 
-        Gate::authorize('view', $lesson);
-
         $lesson->load(['course.lessons.video', 'video', 'exercise', 'quiz']);
         $course = $lesson->course;
         $lessons = $course->lessons;
