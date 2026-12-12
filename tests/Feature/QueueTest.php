@@ -3,6 +3,7 @@
 use App\Enums\JobQueue;
 use App\Enums\VideoStatus;
 use App\Jobs\TranscodeVideo;
+use App\Jobs\TranscribeVideoChunk;
 use App\Models\Video;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -70,5 +71,22 @@ it('drops the transcoding of a video deleted before the job starts', function ()
     Artisan::call('queue:work', ['connection' => 'database_long', '--queue' => 'transcoding', '--stop-when-empty' => true, '--sleep' => 0]);
 
     expect(DB::table('jobs')->where('queue', 'transcoding')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('drops the transcription chunk of a video deleted before the job starts', function () {
+    $video = Video::factory()->ready()->create();
+
+    TranscribeVideoChunk::dispatch($video, 0);
+    $video->delete();
+
+    Artisan::call('queue:work', [
+        'connection' => 'database_long',
+        '--queue' => 'transcription',
+        '--stop-when-empty' => true,
+        '--sleep' => 0,
+    ]);
+
+    expect(DB::table('jobs')->where('queue', 'transcription')->count())->toBe(0)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
 });

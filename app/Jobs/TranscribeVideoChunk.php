@@ -10,6 +10,7 @@ use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -20,6 +21,7 @@ use RuntimeException;
 use Throwable;
 
 /** Transcribes one independently retryable two-minute audio chunk. */
+#[DeleteWhenMissingModels]
 class TranscribeVideoChunk implements ShouldQueue
 {
     use Queueable;

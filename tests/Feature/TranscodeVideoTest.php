@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\VideoStatus;
-use App\Jobs\DeleteVideoFiles;
 use App\Jobs\TranscodeVideo;
 use App\Jobs\TranscribeVideo;
 use App\Models\Video;
@@ -186,10 +185,14 @@ it('swaps the width and height of a rotated phone video', function () {
 });
 
 it('uploads nothing when the video is deleted while it is transcoded', function () {
-    // The worst order: the video is deleted and its folder cleaned up before ffmpeg finishes.
+    // The source file is removed while ffmpeg is running.
     fakeFfmpeg(whileTranscoding: function () {
-        Video::whereKey($this->video->id)->first()?->delete();
-        (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
+        $video = Video::whereKey($this->video->id)->first();
+
+        $video?->delete();
+
+        // Simulate the cleanup of the deleted video's source file.
+        Storage::disk('s3')->delete($this->video->source_path);
     });
 
     (new TranscodeVideo($this->video))->handle();
@@ -197,5 +200,6 @@ it('uploads nothing when the video is deleted while it is transcoded', function 
     expect(Video::whereKey($this->video->id)->exists())->toBeFalse()
         ->and(Storage::disk('s3')->allFiles('organizations/org/videos/abc'))->toBe([])
         ->and(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
+
     Queue::assertNotPushed(TranscribeVideo::class);
 });
