@@ -5,6 +5,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExerciseController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
@@ -49,6 +50,9 @@ Route::middleware('auth')->group(function (): void {
 
         Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
             ->name('lessons.prerequisites.update');
+
+        Route::get('/lessons/{lesson}/exercise/edit', [ExerciseController::class, 'edit'])
+            ->whereUuid('lesson')->name('lessons.exercise.edit');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');

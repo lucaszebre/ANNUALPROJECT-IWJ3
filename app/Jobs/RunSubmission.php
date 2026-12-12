@@ -29,7 +29,7 @@ class RunSubmission implements ShouldQueue
     public bool $failOnTimeout = true;
 
     /** Time all the tests may use: leaves room under $timeout for the database writes. */
-    private const BUDGET_MS = 75_000;
+    public const BUDGET_MS = 75_000;
 
     public function __construct(public Submission $submission)
     {

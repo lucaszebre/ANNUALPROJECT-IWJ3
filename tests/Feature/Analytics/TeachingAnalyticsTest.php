@@ -75,6 +75,22 @@ it('computes failure rates over the enrolled students’ graded submissions only
         ->and($row['tests'][0])->runs->toBe(2)->failed->toBe(1)->failure_rate->toBe(0.5);
 });
 
+it('leaves the teacher’s reference runs out, even when they are enrolled in their own course', function () {
+    $this->course->students()->attach($this->teacher);
+    analyticsSubmit($this->exercise, $this->student, SubmissionStatus::Passed, $this->test);
+    analyticsSubmit($this->exercise, $this->teacher, SubmissionStatus::Failed, $this->test)->update(['is_reference' => true]);
+
+    $analytics = new CourseAnalytics($this->course);
+    [$row] = $analytics->exercises();
+
+    expect($row)
+        ->graded->toBe(1)
+        ->failed->toBe(0)
+        ->failure_rate->toBe(0.0)
+        ->and($row['tests'][0])->runs->toBe(1)->failed->toBe(0)
+        ->and($analytics->summary()['graded_submissions'])->toBe(1);
+});
+
 it('computes the completion of each lesson over the enrolled students', function () {
     $second = Lesson::factory()->for($this->course)->create(['position' => 2]);
     $other = analyticsMember($this->organization);

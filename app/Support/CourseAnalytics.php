@@ -203,7 +203,9 @@ final class CourseAnalytics
     {
         return DB::table('submissions')
             ->whereIn('exercise_id', $this->lessons->pluck('exercise.id')->filter())
-            ->whereIn('user_id', $this->students());
+            ->whereIn('user_id', $this->students())
+            // A teacher enrolled in their own course: their reference runs are not attempts.
+            ->where('is_reference', false);
     }
 
     private function gradedSubmissions(): Builder
