@@ -5,6 +5,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExerciseController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
@@ -50,6 +51,9 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
             ->name('lessons.prerequisites.update');
 
+        Route::get('/lessons/{lesson}/exercise/edit', [ExerciseController::class, 'edit'])
+            ->whereUuid('lesson')->name('lessons.exercise.edit');
+
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
         Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
@@ -59,6 +63,8 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
+        Route::get('/videos/{video}/subtitles.vtt', [VideoPlaylistController::class, 'subtitles'])
+            ->whereUuid('video')->name('videos.subtitles');
 
         // The player sends a batch every 30 s: 60 a minute leaves room for several tabs.
         Route::post('/videos/{video}/playback-events', [PlaybackEventController::class, 'store'])

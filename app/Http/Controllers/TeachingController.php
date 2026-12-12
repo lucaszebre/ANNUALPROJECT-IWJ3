@@ -56,7 +56,7 @@ class TeachingController extends Controller
     {
         Gate::authorize('update', $lesson);
 
-        $lesson->load(['course', 'video', 'prerequisites']);
+        $lesson->load(['course', 'video', 'prerequisites', 'exercise' => fn ($query) => $query->withCount('tests')]);
 
         return view('teaching.lesson', [
             'lesson' => $lesson,

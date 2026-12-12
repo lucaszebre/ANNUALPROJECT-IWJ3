@@ -14,5 +14,6 @@
     "Running": "En cours",
     "Passed": "Réussi",
     "Failed": "Échoué",
-    "Error": "Erreur"
+    "Error": "Erreur",
+    "The reference run is not finished: nothing was saved. Try again once it is graded.": "La solution de référence est encore en cours d’exécution : rien n’a été enregistré. Réessayez une fois le résultat affiché."
 }

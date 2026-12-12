@@ -3,6 +3,7 @@
 use App\Jobs\Middleware\InOrganization;
 use App\Jobs\TranscodeVideo;
 use App\Jobs\TranscribeVideo;
+use App\Jobs\TranscribeVideoChunk;
 use App\Models\Category;
 use App\Models\Comment;
 use App\Models\CommentReport;
@@ -20,6 +21,7 @@ use App\Models\TranscriptSegment;
 use App\Models\User;
 use App\Models\Video;
 use App\Support\CurrentOrganization;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 
@@ -136,8 +138,20 @@ it('runs the video jobs in the organisation of their video', function (string $j
     $lesson = Lesson::factory()->for($this->courseB)->create();
     $video = Video::factory()->for($lesson)->create(['organization_id' => $this->orgB->id]);
 
-    expect((new $job($video))->middleware())->toEqual([new InOrganization($this->orgB->id)]);
-})->with([TranscodeVideo::class, TranscribeVideo::class]);
+    $jobInstance = $job === TranscribeVideoChunk::class
+        ? new $job($video, 0)
+        : new $job($video);
+    $middleware = $jobInstance->middleware();
+
+    expect($middleware[0])->toEqual(new InOrganization($this->orgB->id));
+
+    if ($job !== TranscodeVideo::class) {
+        expect($middleware)->toHaveCount(2)
+            ->and($middleware[1])->toBeInstanceOf(WithoutOverlapping::class);
+    } else {
+        expect($middleware)->toHaveCount(1);
+    }
+})->with([TranscodeVideo::class, TranscribeVideo::class, TranscribeVideoChunk::class]);
 
 it('fills the organisation of new rows and refuses another one', function () {
     workIn($this->orgA);

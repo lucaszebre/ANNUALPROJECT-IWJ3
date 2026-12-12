@@ -2,21 +2,16 @@
 
 namespace App\Livewire;
 
-use App\Enums\SubmissionStatus;
-use App\Jobs\RunSubmission;
+use App\Actions\Exercises\QueueSubmission;
 use App\Models\Exercise;
 use App\Models\Lesson;
-use App\Models\Organization;
 use App\Models\Submission;
-use App\Support\CodeRunQuota;
+use App\Models\User;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -52,7 +47,7 @@ class ExerciseEditor extends Component
         $this->code = $last->code ?? (string) $exercise->starter_code;
     }
 
-    public function submit(CodeRunQuota $quota): void
+    public function submit(QueueSubmission $queue): void
     {
         Gate::authorize('view', $this->exercise->lesson);
 
@@ -67,54 +62,9 @@ class ExerciseEditor extends Component
             }],
         ]);
 
-        /** @var Organization $organization */
-        $organization = $this->exercise->organization;
-
-        $submission = DB::transaction(function () use ($organization, $quota) {
-            // Serialises the submissions of an organisation, so the quota and the "one run at a
-            // time" rule cannot both be passed by two requests at once.
-            Organization::query()->whereKey($organization->id)->lockForUpdate()->first();
-
-            // Any pending run of this student on this exercise, also from another tab. A run
-            // nobody picked up for too long no longer blocks them (Submission::pending).
-            $pending = Submission::query()
-                ->where('exercise_id', $this->exercise->id)
-                ->where('user_id', Auth::id())
-                ->pending()
-                ->exists();
-
-            if ($pending) {
-                throw ValidationException::withMessages(['code' => __('Wait for the previous run to finish.')]);
-            }
-
-            // A few runs a minute per student: the "one run at a time" rule alone would let one
-            // student resubmit as soon as each run ends and use up the organisation's quota.
-            // Checked under the organisation lock, so two submits at once cannot both pass.
-            $rateKey = 'code-runs:'.Auth::id();
-            if (RateLimiter::tooManyAttempts($rateKey, (int) config('sandbox.runs_per_minute'))) {
-                throw ValidationException::withMessages(['code' => __('Too many runs. Try again in :seconds s.', [
-                    'seconds' => RateLimiter::availableIn($rateKey),
-                ])]);
-            }
-
-            if ($quota->isExhausted($organization)) {
-                throw ValidationException::withMessages(['code' => __('Your organisation has used all its code runs for this month.')]);
-            }
-
-            $submission = Submission::create([
-                'organization_id' => $this->exercise->organization_id,
-                'exercise_id' => $this->exercise->id,
-                'user_id' => Auth::id(),
-                'code' => $this->code,
-                'status' => SubmissionStatus::Queued,
-            ]);
-
-            // Queued once the transaction commits (after_commit), so the worker finds the row.
-            RunSubmission::dispatch($submission);
-            RateLimiter::hit($rateKey, 60);
-
-            return $submission;
-        });
+        /** @var User $user */
+        $user = Auth::user();
+        $submission = $queue->handle($this->exercise, $user, $this->code);
 
         $this->submissionId = $submission->id;
         unset($this->current, $this->history);
@@ -145,6 +95,7 @@ class ExerciseEditor extends Component
         return Submission::query()
             ->whereKey($this->submissionId)
             ->where('user_id', Auth::id())
+            ->where('is_reference', false)
             ->with('results.exerciseTest')
             ->first();
     }
@@ -158,6 +109,8 @@ class ExerciseEditor extends Component
         return Submission::query()
             ->where('exercise_id', $this->exercise->id)
             ->where('user_id', Auth::id())
+            // A teacher's runs of the reference solution belong to the exercise form.
+            ->where('is_reference', false)
             ->latest()
             ->limit(10)
             ->get();
