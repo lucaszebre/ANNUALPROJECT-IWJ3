@@ -74,8 +74,10 @@ class Course extends Model
         $query->withoutGlobalScope(OrganizationScope::class)
             ->where('status', CourseStatus::Published);
 
+        // A member sees their organisations' courses; organizations() skips a suspended membership
+        // (#41), so a member suspended everywhere sees none, not the visitors' showcase.
         if ($user && $user->memberships()->exists()) {
-            $query->whereIn('organization_id', $user->memberships()->select('organization_id'));
+            $query->whereIn('organization_id', $user->organizations()->select('organizations.id'));
         }
     }
 
