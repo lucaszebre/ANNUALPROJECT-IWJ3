@@ -16,8 +16,7 @@
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div class="min-w-0 space-y-6">
-                <div class="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-                    <section class="min-w-0 overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
+                <section class="min-w-0 overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                         @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
                             <div class="relative aspect-video bg-black" x-data="hlsLessonPlayer" data-playlist="{{ $lesson->video->playlistUrl() }}">
                                 <video x-ref="video" class="h-full w-full" controls playsinline preload="metadata" aria-label="Vidéo de la leçon">
@@ -42,10 +41,7 @@
                         @else
                             <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">Cette leçon ne contient pas de vidéo.</div>
                         @endif
-                    </section>
-
-                    @livewire('lessons.transcript-search', ['lesson' => $lesson])
-                </div>
+                </section>
 
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
@@ -84,7 +80,10 @@
                 </div>
             </div>
 
-            <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
+            <div class="min-w-0 space-y-6 lg:sticky lg:top-24">
+                @livewire('lessons.transcript-search', ['lesson' => $lesson])
+
+                <aside class="rounded-panel border border-line bg-white p-5">
                 <h2 class="font-display text-lg font-bold">Dans ce cours</h2>
                 <p class="mt-1 text-xs text-muted">{{ count($completedIds) }} leçon(s) terminée(s) sur {{ $lessons->count() }}</p>
                 <ol class="mt-4 space-y-1">
@@ -126,7 +125,8 @@
                         <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">{{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.</p>
                     @endif
                 @endif
-            </aside>
+                </aside>
+            </div>
         </div>
     </div>
 </x-layouts.app>
