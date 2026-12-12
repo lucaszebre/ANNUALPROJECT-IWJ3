@@ -134,13 +134,18 @@ it('kills the container and cuts the output when it is too long', function () {
         ->and($result->actual_stdout)->toBe(str_repeat('x', 10));
 });
 
-it('marks the submission as an error when Docker fails', function () {
-    fakeDockerRuns([Process::result('', 'docker: Error response from daemon: No such image', 125)]);
+it('marks the submission as an error when Docker fails', function (int $exitCode, string $stderr) {
+    fakeDockerRuns([Process::result('', $stderr, $exitCode)]);
     $submission = sandboxSubmission(tests: 1);
 
     expect(fn () => RunSubmission::dispatchSync($submission))->toThrow(SandboxException::class);
-    expect($submission->refresh()->status)->toBe(SubmissionStatus::Error);
-});
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Error)
+        ->and($submission->results()->count())->toBe(0);
+})->with([
+    'daemon error' => [125, 'docker: Error response from daemon: No such image'],
+    'command cannot run' => [126, 'exec /usr/local/bin/run: permission denied'],
+    'command not found' => [127, 'sh: exec: line 0: docker: not found'],
+]);
 
 it('leaves an already graded submission alone', function () {
     Process::fake();

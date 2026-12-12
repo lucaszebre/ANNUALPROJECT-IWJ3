@@ -260,4 +260,85 @@ describe('the prerequisites form', function () {
         $this->put(route('lessons.prerequisites.update', $this->d), ['prerequisite_ids' => []])
             ->assertRedirect(route('login'));
     });
+    it('shows the other lessons in the lesson editor, ticked when already required', function () {
+        $this->graph->sync($this->d, [$this->a->id]);
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $page = $this->get(route('teaching.lessons.edit', $this->d))->assertOk()->assertSee('Prérequis');
+
+        expect($page->content())
+            ->toMatch('/<input[^>]*id="prerequisite-'.$this->a->id.'"[^>]*\schecked[\s>]/')
+            ->not->toMatch('/<input[^>]*id="prerequisite-'.$this->b->id.'"[^>]*\schecked[\s>]/')
+            ->not->toContain('id="prerequisite-'.$this->d->id.'"'); // not itself
+    });
+
+    it('greys out the lessons that already depend on this one, directly or not', function () {
+        $this->graph->sync($this->b, [$this->a->id]);
+        $this->graph->sync($this->c, [$this->b->id]);
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $page = $this->get(route('teaching.lessons.edit', $this->a))->assertOk()->content();
+
+        expect($page)
+            ->toMatch('/<input[^>]*id="prerequisite-'.$this->b->id.'"[^>]*\sdisabled[\s>=]/')
+            ->toMatch('/<input[^>]*id="prerequisite-'.$this->c->id.'"[^>]*\sdisabled[\s>=]/')
+            ->not->toMatch('/<input[^>]*id="prerequisite-'.$this->d->id.'"[^>]*\sdisabled[\s>=]/')
+            ->toContain('Elle dépend déjà de cette leçon.');
+        expect($this->graph->dependentsOf($this->a))->toEqualCanonicalizing([$this->b->id, $this->c->id]);
+    });
+
+    it('saves the ticked lessons from the editor form and confirms it', function () {
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->from(route('teaching.lessons.edit', $this->d))
+            ->put(route('lessons.prerequisites.update', $this->d), ['prerequisite_ids' => [$this->a->id, $this->c->id]])
+            ->assertRedirect(route('teaching.lessons.edit', $this->d))
+            ->assertSessionHas('toast', 'Prérequis enregistrés.');
+
+        expect($this->d->prerequisites()->pluck('lessons.id')->all())->toEqualCanonicalizing([$this->a->id, $this->c->id]);
+    });
+
+    it('removes every prerequisite when the form is sent with no box ticked', function () {
+        $this->graph->sync($this->d, [$this->a->id, $this->b->id]);
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->from(route('teaching.lessons.edit', $this->d))
+            ->put(route('lessons.prerequisites.update', $this->d))
+            ->assertRedirect(route('teaching.lessons.edit', $this->d))
+            ->assertSessionHasNoErrors();
+
+        expect($this->d->prerequisites()->count())->toBe(0);
+    });
+
+    it('still asks a JSON client for the list', function () {
+        $this->actingAs($this->teacher);
+
+        $this->withSession(['current_organization_id' => $this->organization->id])
+            ->putJson(route('lessons.prerequisites.update', $this->d), [])
+            ->assertJsonValidationErrors('prerequisite_ids');
+    });
+
+    it('shows the cycle on the editor when the form would close one', function () {
+        $this->graph->sync($this->a, [$this->b->id]);
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->from(route('teaching.lessons.edit', $this->b))
+            ->followingRedirects()
+            ->put(route('lessons.prerequisites.update', $this->b), ['prerequisite_ids' => [$this->a->id]])
+            ->assertOk()
+            ->assertSee('Ces prérequis créeraient un cycle : B → A → B.');
+
+        expect($this->b->prerequisites()->count())->toBe(0);
+    });
+
+    it('tells the teacher to add lessons when the course has only this one', function () {
+        $course = Course::factory()->for($this->organization)->create(['owner_id' => $this->teacher->id]);
+        $only = Lesson::factory()->for($course)->create();
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->get(route('teaching.lessons.edit', $only))
+            ->assertOk()
+            ->assertSee('Ajoutez d’autres leçons au cours', false)
+            ->assertDontSee('Enregistrer les prérequis');
+    });
 });
