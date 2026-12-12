@@ -51,6 +51,9 @@
                     @endif
                 </section>
 
+                {{-- Recherche dans la transcription --}}
+                @livewire('lessons.transcript-search', ['lesson' => $lesson])
+
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
                     @if ($markdown)

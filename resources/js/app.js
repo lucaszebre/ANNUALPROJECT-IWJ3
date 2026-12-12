@@ -14,6 +14,19 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
+            this.seekTranscriptHandler = (event) => {
+                const startMs = Number(event.detail?.startMs);
+
+                if (!Number.isFinite(startMs) || startMs < 0) {
+                    return;
+                }
+
+                video.currentTime = startMs / 1000;
+                video.play().catch(() => {});
+            };
+
+            window.addEventListener('seek-transcript', this.seekTranscriptHandler);
+
             try {
                 const { default: Hls } = await import('hls.js');
 
@@ -105,6 +118,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         destroy() {
+            if (this.seekTranscriptHandler) {
+                window.removeEventListener('seek-transcript', this.seekTranscriptHandler);
+            }
+
             this.hls?.destroy();
         },
     }));

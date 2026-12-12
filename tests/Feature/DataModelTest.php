@@ -14,6 +14,7 @@ use App\Models\SubmissionResult;
 use App\Models\TranscriptSegment;
 use App\Models\User;
 use App\Models\Video;
+use App\Support\CurrentOrganization;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -99,6 +100,47 @@ it('searches transcripts with stemming and without accents', function (VideoLang
     'French without accents' => [VideoLanguage::French, 'On écrit une fonction récursive.', 'fonction recursive'],
     'English stemming' => [VideoLanguage::English, 'We are writing recursive functions.', 'recursive function'],
 ]);
+
+it('only searches transcripts from the current organisation', function () {
+    $firstOrganization = Organization::factory()->create();
+    $secondOrganization = Organization::factory()->create();
+
+    $currentOrganization = app(CurrentOrganization::class);
+
+    $createSegment = function (Organization $organization) use ($currentOrganization): TranscriptSegment {
+        return $currentOrganization->within($organization->id, function () use ($organization) {
+            $course = Course::factory()
+                ->for($organization)
+                ->create();
+
+            $lesson = Lesson::factory()
+                ->for($course)
+                ->create();
+
+            $video = Video::factory()
+                ->for($lesson)
+                ->create([
+                    'language' => VideoLanguage::French,
+                ]);
+
+            return TranscriptSegment::factory()->for($video)->create([
+                'text' => 'Nous étudions les fonctions récursives en programmation.',
+            ]);
+        });
+    };
+
+    $firstSegment = $createSegment($firstOrganization);
+    $secondSegment = $createSegment($secondOrganization);
+
+    $results = $currentOrganization->within(
+        $firstOrganization->id,
+        fn () => TranscriptSegment::search('fonctions récursives')->pluck('id')->all()
+    );
+
+    expect($results)->toBe([$firstSegment->id])
+        ->and($results)->not->toContain($secondSegment->id);
+});
+
 
 it('only shows videos whose transcoding is finished', function () {
     $ready = Video::factory()->ready()->create();
