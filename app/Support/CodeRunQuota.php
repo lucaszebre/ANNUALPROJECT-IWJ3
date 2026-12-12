@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\SubmissionStatus;
 use App\Models\Organization;
 use App\Models\Submission;
 
@@ -18,6 +19,10 @@ final class CodeRunQuota
             ->withoutGlobalScopes()
             ->where('organization_id', $organization->id)
             ->where('created_at', '>=', now()->startOfMonth())
+            // A run the sandbox could not carry out (worker down, Docker error) is our failure,
+            // not the student's: it does not use the quota. The per-student rate limit
+            // (sandbox.runs_per_minute) still bounds how often they can retry.
+            ->where('status', '!=', SubmissionStatus::Error)
             ->count();
     }
 

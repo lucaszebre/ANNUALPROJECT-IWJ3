@@ -25,6 +25,15 @@ return [
     // The code travels as an env var, which Linux limits to 128 KB (base64 adds a third).
     'max_code_bytes' => 64 * 1024,
 
+    // A submission still queued or running after this long is given up (no worker picked it up,
+    // or the worker died): the student can submit again, and submissions:expire-stale marks it
+    // as an error. Well above RunSubmission's 85 s timeout, to leave room for a queue backlog.
+    'stale_after_minutes' => (int) env('SANDBOX_STALE_AFTER_MINUTES', 10),
+
+    // Runs a student may start per minute, so one student cannot use up the organisation's
+    // monthly quota (code_runs_quota_monthly) on their own.
+    'runs_per_minute' => (int) env('SANDBOX_RUNS_PER_MINUTE', 5),
+
     // Added to the exercise time limit to cover the container start.
     'startup_grace_ms' => (int) env('SANDBOX_STARTUP_GRACE_MS', 3000),
 

@@ -100,7 +100,9 @@
                                     </div>
                                 @endforeach
                             </fieldset>
-                            @error('prerequisite_ids') <x-alert type="error">{{ $message }}</x-alert> @enderror
+                            @if ($errors->has('prerequisite_ids') || $errors->has('prerequisite_ids.*'))
+                                <x-alert type="error">{{ $errors->first('prerequisite_ids') ?: $errors->first('prerequisite_ids.*') }}</x-alert>
+                            @endif
                             <div><x-button>Enregistrer les prérequis</x-button></div>
                         </form>
                     @endif

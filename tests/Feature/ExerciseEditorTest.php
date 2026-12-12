@@ -13,6 +13,7 @@ use App\Models\Organization;
 use App\Models\Submission;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -157,6 +158,41 @@ describe('submitting', function () {
         expect(Submission::query()->count())->toBe(1);
     });
 
+    it('no longer blocks the student once a run is given up', function () {
+        Submission::factory()->for($this->exercise)->for($this->student)->create([
+            'status' => SubmissionStatus::Queued,
+            'created_at' => now()->subMinutes(config('sandbox.stale_after_minutes') + 1),
+        ]);
+
+        editor()->assertDontSeeHtml('wire:poll')
+            ->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+
+        Queue::assertPushed(RunSubmission::class, 1);
+    });
+
+    it('limits how many runs a student starts per minute', function () {
+        config(['sandbox.runs_per_minute' => 2]);
+
+        foreach (range(1, 2) as $run) {
+            editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+            Submission::query()->where('user_id', $this->student->id)->update(['status' => SubmissionStatus::Failed]);
+        }
+
+        editor()->set('code', 'print(3)')->call('submit')->assertHasErrors('code')
+            ->assertSee('Trop d’exécutions. Réessayez dans');
+        Queue::assertPushed(RunSubmission::class, 2);
+
+        $this->travel(61)->seconds();
+        editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+    });
+
+    it('does not count the runs the sandbox could not carry out against the quota', function () {
+        $this->organization->update(['code_runs_quota_monthly' => 1]);
+        Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Error]);
+
+        editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+    });
+
     it('refuses empty code and code over the sandbox limit (in bytes)', function () {
         editor()->set('code', '')->call('submit')->assertHasErrors(['code' => 'required']);
 
@@ -275,4 +311,30 @@ it('shows no exercise on a lesson without one', function () {
     $this->get(route('lessons.show', $other))
         ->assertOk()
         ->assertDontSeeLivewire(ExerciseEditor::class);
+});
+
+it('gives up the submissions no worker finished in time, in every organisation', function () {
+    $stale = now()->subMinutes(config('sandbox.stale_after_minutes') + 1);
+    $queued = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Queued, 'created_at' => $stale]);
+    $running = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Running, 'created_at' => $stale]);
+    $recent = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Queued]);
+    $graded = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed, 'created_at' => $stale]);
+    app(CurrentOrganization::class)->forget();
+    $elsewhere = Submission::factory()->create(['status' => SubmissionStatus::Queued, 'created_at' => $stale]);
+
+    $this->artisan('submissions:expire-stale')->assertSuccessful();
+
+    $status = fn (Submission $submission) => Submission::withoutGlobalScopes()->find($submission->id)->status;
+    expect($status($queued))->toBe(SubmissionStatus::Error)
+        ->and($status($running))->toBe(SubmissionStatus::Error)
+        ->and($status($elsewhere))->toBe(SubmissionStatus::Error)
+        ->and($status($recent))->toBe(SubmissionStatus::Queued)
+        ->and($status($graded))->toBe(SubmissionStatus::Passed);
+});
+
+it('runs the stale submissions check every minute', function () {
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn ($event) => str_contains($event->command ?? '', 'submissions:expire-stale'));
+
+    expect($event)->not->toBeNull()->and($event->expression)->toBe('* * * * *');
 });

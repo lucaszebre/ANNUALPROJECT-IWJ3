@@ -8,5 +8,6 @@
     "A prerequisite must be a lesson of the same course.": "Un prérequis doit être une leçon du même cours.",
     "These prerequisites would create a cycle: :cycle.": "Ces prérequis créeraient un cycle : :cycle.",
     "Complete these lessons first: :lessons.": "Terminez d’abord ces leçons : :lessons.",
-    "Prerequisites saved.": "Prérequis enregistrés."
+    "Prerequisites saved.": "Prérequis enregistrés.",
+    "Too many runs. Try again in :seconds s.": "Trop d’exécutions. Réessayez dans :seconds s."
 }

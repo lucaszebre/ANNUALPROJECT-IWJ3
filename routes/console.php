@@ -15,6 +15,12 @@ Schedule::command('model:prune', ['--model' => [PlaybackEvent::class]])
     ->withoutOverlapping()
     ->onOneServer();
 
+// Submissions no sandbox worker finished in time become errors (config sandbox.stale_after_minutes).
+Schedule::command('submissions:expire-stale')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // Drop-off curves of the videos watched since the last run (#37). Cheap when nothing changed.
 Schedule::command('analytics:aggregate-retention')
     ->everyTenMinutes()

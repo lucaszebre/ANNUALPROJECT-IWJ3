@@ -6,9 +6,11 @@ use App\Enums\JobQueue;
 use App\Enums\SubmissionStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Submission;
+use App\Models\SubmissionResult;
 use App\Sandbox\SandboxRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -114,9 +116,22 @@ class RunSubmission implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         // A redelivered job must not turn a graded submission into an error.
-        Submission::whereKey($this->submission->getKey())
+        $updated = Submission::whereKey($this->submission->getKey())
             ->whereNotIn('status', [SubmissionStatus::Passed, SubmissionStatus::Failed])
-            ->update(['status' => SubmissionStatus::Error, 'finished_at' => now()]);
+            ->update(['status' => SubmissionStatus::Error, 'tests_passed' => 0, 'finished_at' => now()]);
+
+        if ($updated > 0) {
+            // The tests run before the failure would sit under an "error" status: the student
+            // would see a passed test in a run that did not count. Errors show no results.
+            SubmissionResult::where('submission_id', $this->submission->getKey())->delete();
+        }
+
+        // One line per submission makes a broken worker (no docker binary, proxy down) easy to
+        // spot in the logs, not only in failed_jobs.
+        Log::warning('Sandbox run failed', [
+            'submission_id' => $this->submission->getKey(),
+            'exception' => $exception?->getMessage(),
+        ]);
     }
 
     /**

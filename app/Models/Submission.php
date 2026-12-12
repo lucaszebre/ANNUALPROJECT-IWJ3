@@ -8,6 +8,8 @@ use App\Models\Concerns\BelongsToOrganization;
 use App\Support\LessonCompletions;
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -55,11 +57,33 @@ class Submission extends Model
     }
 
     /**
-     * Waiting for a sandbox worker or being graded.
+     * Waiting for a sandbox worker or being graded, and not given up yet: older ones no longer
+     * block the student (config sandbox.stale_after_minutes).
+     */
+    #[Scope]
+    protected function pending(Builder $query): void
+    {
+        $query->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
+            ->where('created_at', '>=', now()->subMinutes((int) config('sandbox.stale_after_minutes')));
+    }
+
+    /**
+     * Still queued or running long after it was sent: no worker picked it up, or it died.
+     */
+    #[Scope]
+    protected function stale(Builder $query): void
+    {
+        $query->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
+            ->where('created_at', '<', now()->subMinutes((int) config('sandbox.stale_after_minutes')));
+    }
+
+    /**
+     * Waiting for a sandbox worker or being graded, and not given up yet (see pending()).
      */
     public function isPending(): bool
     {
-        return in_array($this->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true);
+        return in_array($this->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true)
+            && $this->created_at?->gte(now()->subMinutes((int) config('sandbox.stale_after_minutes')));
     }
 
     protected function casts(): array

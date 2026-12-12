@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -66,6 +67,15 @@ class ExerciseEditor extends Component
             }],
         ]);
 
+        // A few runs a minute per student: the "one run at a time" rule alone would let one
+        // student resubmit as soon as each run ends and use up the organisation's quota.
+        $rateKey = 'code-runs:'.Auth::id();
+        if (RateLimiter::tooManyAttempts($rateKey, (int) config('sandbox.runs_per_minute'))) {
+            throw ValidationException::withMessages(['code' => __('Too many runs. Try again in :seconds s.', [
+                'seconds' => RateLimiter::availableIn($rateKey),
+            ])]);
+        }
+
         /** @var Organization $organization */
         $organization = $this->exercise->organization;
 
@@ -74,11 +84,12 @@ class ExerciseEditor extends Component
             // time" rule cannot both be passed by two requests at once.
             Organization::query()->whereKey($organization->id)->lockForUpdate()->first();
 
-            // Any pending run of this student on this exercise, also from another tab.
+            // Any pending run of this student on this exercise, also from another tab. A run
+            // nobody picked up for too long no longer blocks them (Submission::pending).
             $pending = Submission::query()
                 ->where('exercise_id', $this->exercise->id)
                 ->where('user_id', Auth::id())
-                ->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
+                ->pending()
                 ->exists();
 
             if ($pending) {
@@ -102,6 +113,8 @@ class ExerciseEditor extends Component
 
             return $submission;
         });
+
+        RateLimiter::hit($rateKey, 60);
 
         $this->submissionId = $submission->id;
         unset($this->current, $this->history);
