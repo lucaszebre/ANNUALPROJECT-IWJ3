@@ -4,12 +4,15 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
+use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TeachingController;
@@ -30,6 +33,17 @@ Route::middleware('auth')->group(function (): void {
 
     // Outside 'organization.selected': the account belongs to the user, not to an organisation.
     Route::get('/profile', ProfileController::class)->name('profile');
+
+    // Also outside it: the user is not a member of the organisation yet.
+    Route::get('/organizations/create', [OrganizationController::class, 'create'])
+        ->name('organizations.create');
+    Route::post('/organizations', [OrganizationController::class, 'store'])
+        ->middleware('throttle:5,60')->name('organizations.store');
+
+    Route::get('/invitations/{invitation}', [InvitationController::class, 'show'])
+        ->whereUuid('invitation')->middleware('signed')->name('invitations.show');
+    Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept'])
+        ->whereUuid('invitation')->middleware(['signed', 'throttle:10,1'])->name('invitations.accept');
 
     Route::middleware('organization.selected')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
@@ -61,6 +75,13 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('course')->name('courses.publish');
         Route::delete('/courses/{course}/publication', [CoursePublicationController::class, 'destroy'])
             ->whereUuid('course')->name('courses.unpublish');
+
+        Route::get('/organization/members', [OrganizationMemberController::class, 'index'])
+            ->name('organization.members');
+        Route::post('/organization/invitations', [InvitationController::class, 'store'])
+            ->middleware('throttle:20,10')->name('organization.invitations.store');
+        Route::delete('/organization/invitations/{invitation}', [InvitationController::class, 'destroy'])
+            ->whereUuid('invitation')->name('organization.invitations.destroy');
 
         Route::post('/admin/categories', [CategoryController::class, 'store'])->name('admin.categories.store');
         Route::put('/admin/categories/{category}', [CategoryController::class, 'update'])

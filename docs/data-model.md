@@ -48,7 +48,7 @@ A draft course can be empty, but a course needs at least one lesson to be **publ
 
 Every table with a model we query directly has an `organization_id` column, so the global scope of [decision 4.1](#41-organisations-one-database-shared-by-all-organisations) can filter it:
 
-- **With `organization_id`:** `categories`, `courses`, `lessons`, `videos`, `transcript_segments`, `comments`, `comment_reports`, `exercises`, `submissions`, `quizzes`, `quiz_attempts`, `playback_events`.
+- **With `organization_id`:** `invitations`, `categories`, `courses`, `lessons`, `videos`, `transcript_segments`, `comments`, `comment_reports`, `exercises`, `submissions`, `quizzes`, `quiz_attempts`, `playback_events`.
 - **Without it:** child rows only read through their parent (`exercise_tests`, `submission_results`, `quiz_questions`, `quiz_choices`, `quiz_attempt_choice`), and tables only reached from a scoped model (`lesson_prerequisites`, `enrollments`, `lesson_completions`, `video_retention_stats`).
 
 ### 3.1 Organisations and users
@@ -57,6 +57,8 @@ Every table with a model we query directly has an `organization_id` column, so t
 erDiagram
     organizations ||--o{ memberships : ""
     users ||--o{ memberships : ""
+    organizations ||--o{ invitations : ""
+    users |o--o{ invitations : "invited_by"
     users ||--o{ sessions : ""
     organizations {
         uuid id PK
@@ -79,6 +81,15 @@ erDiagram
         uuid user_id FK
         string role "MemberRole enum: student | teacher | admin"
     }
+    invitations {
+        uuid id PK
+        uuid organization_id FK
+        string email "lower case"
+        string role "MemberRole enum, given on acceptance"
+        uuid invited_by FK "nullable"
+        timestamp expires_at
+        timestamp accepted_at "null until used"
+    }
     sessions {
         string id PK "Laravel database sessions"
         uuid user_id FK
@@ -88,6 +99,8 @@ erDiagram
 ```
 
 `memberships` has a unique index on `(organization_id, user_id)`.
+
+`invitations` (#79) is scoped like the other tenant tables, so admins only list and revoke their own organisation's. The invited person is not a member yet: the invitation page and `AcceptInvitation` read the row with `withoutGlobalScope(OrganizationScope::class)`, by the id of a signed link. The signature stops anyone from changing the id; the expiry (`expires_at`, 7 days) and single use (`accepted_at`, set under a row lock) are checked against the row. Only a user signed in with the invited email can accept, and the organisation and role always come from the row.
 
 ### 3.2 Courses, lessons, videos and comments
 
