@@ -78,6 +78,7 @@ erDiagram
         uuid organization_id FK
         uuid user_id FK
         string role "MemberRole enum: student | teacher | admin"
+        timestamp suspended_at "nullable, set by an admin (#41)"
     }
     sessions {
         string id PK "Laravel database sessions"
@@ -88,6 +89,8 @@ erDiagram
 ```
 
 `memberships` has a unique index on `(organization_id, user_id)`.
+
+An admin can suspend a member of their organisation (#41): `suspended_at` is set on the membership, not on the user, so the person keeps their other organisations. `User::organizations()` and `User::roleIn()` skip a suspended membership, so `ResolveCurrentOrganization` no longer sets that organisation and every role check fails. An admin cannot change their own role or suspend themselves (`MembershipPolicy`), which keeps at least one active admin in each organisation.
 
 ### 3.2 Courses, lessons, videos and comments
 

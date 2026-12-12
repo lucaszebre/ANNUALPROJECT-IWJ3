@@ -29,24 +29,28 @@ class User extends Authenticatable
         return $this->hasMany(Membership::class);
     }
 
+    /**
+     * The organisations the user can work in: a membership suspended by an admin (#41) does not count.
+     */
     public function organizations(): BelongsToMany
     {
         return $this->belongsToMany(Organization::class, 'memberships')
             ->using(Membership::class)
             ->withPivot('id', 'role')
+            ->wherePivotNull('suspended_at')
             ->withTimestamps();
     }
 
     /**
-     * The user's role in an organisation, or null if they are not a member.
+     * The user's role in an organisation, or null if they are not a member or are suspended there.
      */
     public function roleIn(string $organizationId): ?MemberRole
     {
-        if ($this->relationLoaded('memberships')) {
-            return $this->memberships->firstWhere('organization_id', $organizationId)?->role;
-        }
+        $membership = $this->relationLoaded('memberships')
+            ? $this->memberships->firstWhere('organization_id', $organizationId)
+            : $this->memberships()->where('organization_id', $organizationId)->first();
 
-        return $this->memberships()->where('organization_id', $organizationId)->first()?->role;
+        return $membership?->isSuspended() ? null : $membership?->role;
     }
 
     public function ownedCourses(): HasMany

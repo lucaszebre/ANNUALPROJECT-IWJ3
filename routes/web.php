@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
@@ -87,6 +88,26 @@ Route::middleware('auth')->group(function (): void {
 
         Route::post('/teaching/markdown-preview', MarkdownPreviewController::class)
             ->middleware('throttle:60,1')->name('teaching.markdown-preview');
+
+        // Admin panel (#41): the gate is checked here, and again by the policies of each action.
+        Route::middleware('can:administer')->prefix('admin')->name('admin')->group(function (): void {
+            Route::get('/', Admin\OverviewController::class);
+
+            Route::get('/users', [Admin\UserController::class, 'index'])->name('.users');
+            Route::put('/users/{membership}/role', [Admin\UserController::class, 'updateRole'])
+                ->whereUuid('membership')->name('.users.role');
+            Route::post('/users/{membership}/suspension', [Admin\UserController::class, 'suspend'])
+                ->whereUuid('membership')->name('.users.suspend');
+            Route::delete('/users/{membership}/suspension', [Admin\UserController::class, 'reactivate'])
+                ->whereUuid('membership')->name('.users.reactivate');
+
+            Route::get('/courses', [Admin\CourseController::class, 'index'])->name('.courses');
+            Route::delete('/courses/{course}', [Admin\CourseController::class, 'destroy'])
+                ->whereUuid('course')->name('.courses.destroy');
+
+            Route::view('/moderation', 'admin.moderation')->name('.moderation');
+            Route::get('/categories', Admin\CategoryController::class)->name('.categories');
+        });
 
         // The page polls this while the video is being transcoded.
         Route::get('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'show'])

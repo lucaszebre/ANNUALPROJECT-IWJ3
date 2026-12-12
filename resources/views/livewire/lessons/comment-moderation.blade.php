@@ -6,6 +6,12 @@
         @forelse ($comments as $comment)
             <li wire:key="moderation-{{ $comment->id }}" class="border-t border-line pt-5">
                 <article>
+                    @if ($organizationWide)
+                        <p class="mb-1 text-2xs text-muted">
+                            {{ $comment->lesson->course->title }} <span aria-hidden="true">›</span>
+                            <a href="{{ route('lessons.show', $comment->lesson) }}" class="font-semibold text-primary hover:underline">{{ $comment->lesson->title }}</a>
+                        </p>
+                    @endif
                     <p class="text-sm font-semibold">{{ $comment->user->name }}</p>
                     <p class="mt-2 whitespace-pre-wrap text-sm">{{ $comment->body }}</p>
                     <p class="mt-2 text-xs text-muted">

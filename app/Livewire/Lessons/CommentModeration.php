@@ -13,17 +13,21 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+/**
+ * The moderation queue of one lesson (lesson page, its teacher or an admin), or of the whole
+ * organisation when no lesson is given (admin panel, #41).
+ */
 class CommentModeration extends Component
 {
     use WithPagination;
 
     #[Locked]
-    public string $lessonId;
+    public ?string $lessonId = null;
 
-    public function mount(Lesson $lesson): void
+    public function mount(?Lesson $lesson = null): void
     {
-        Gate::authorize('moderateLesson', [Comment::class, $lesson]);
-        $this->lessonId = $lesson->id;
+        $this->authorizeQueue($lesson);
+        $this->lessonId = $lesson?->id;
     }
 
     public function approve(string $commentId): void
@@ -79,23 +83,31 @@ class CommentModeration extends Component
     {
         auth()->user()?->loadMissing('memberships');
         $lesson = $this->lesson();
-        Gate::authorize('moderateLesson', [Comment::class, $lesson]);
+        $this->authorizeQueue($lesson);
 
         $comments = Comment::query()
-            ->where('lesson_id', $lesson->id)
-            ->where(function (Builder $query): void {
-                $query->where(function (Builder $hidden): void {
-                    $hidden->where('status', CommentStatus::Hidden)
-                        ->whereNull('moderation_reviewed_at');
-                })->orWhereHas('reports', fn (Builder $reports) => $reports->whereNull('resolved_at'));
-            })
+            ->when(
+                $lesson,
+                fn (Builder $query) => $query->where('lesson_id', $lesson->id),
+                // A deleted course's comments cannot be moderated (no course to check against).
+                fn (Builder $query) => $query->whereHas('lesson.course'),
+            )
+            ->awaitingModeration()
             ->with(['user', 'reports.user', 'lesson.course'])
             ->orderByDesc('created_at')
             ->paginate(10, pageName: 'moderationPage');
 
         return view('livewire.lessons.comment-moderation', [
             'comments' => $comments,
+            'organizationWide' => $lesson === null,
         ]);
+    }
+
+    private function authorizeQueue(?Lesson $lesson): void
+    {
+        $lesson
+            ? Gate::authorize('moderateLesson', [Comment::class, $lesson])
+            : Gate::authorize('administer');
     }
 
     private function resolveOpenReports(Comment $comment): void
@@ -103,9 +115,11 @@ class CommentModeration extends Component
         $comment->reports()->whereNull('resolved_at')->update(['resolved_at' => now()]);
     }
 
-    private function lesson(): Lesson
+    private function lesson(): ?Lesson
     {
-        return Lesson::query()->with('course')->findOrFail($this->lessonId);
+        return $this->lessonId === null
+            ? null
+            : Lesson::query()->with('course')->findOrFail($this->lessonId);
     }
 
     private function findComment(string $commentId): Comment
@@ -114,7 +128,7 @@ class CommentModeration extends Component
 
         return Comment::query()
             ->with('lesson.course')
-            ->where('lesson_id', $this->lessonId)
+            ->when($this->lessonId !== null, fn (Builder $query) => $query->where('lesson_id', $this->lessonId))
             ->whereKey($commentId)
             ->firstOrFail();
     }
