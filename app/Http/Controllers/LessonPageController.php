@@ -1,4 +1,3 @@
-
 <?php
 
 namespace App\Http\Controllers;
@@ -104,8 +103,7 @@ class LessonPageController extends Controller
             'canTakeQuiz' => $canTakeQuiz,
             'canTrackProgress' => $canTrackProgress,
             'quizAttempt' => $quizAttempt,
-            'isManualCompletion' =>
-                $lesson->exercise === null && $lesson->quiz === null,
+            'isManualCompletion' => $lesson->exercise === null && $lesson->quiz === null,
             'completionSource' => $canTrackProgress
                 ? $user->completedLessons()
                     ->whereKey($lesson->id)

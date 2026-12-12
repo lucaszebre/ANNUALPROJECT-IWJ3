@@ -193,3 +193,63 @@ it('does not allow a student who is not enrolled to submit a quiz', function () 
 
     expect(QuizAttempt::count())->toBe(0);
 });
+
+it('does not pass a quiz when the exact score is below the threshold despite rounding', function () {
+    $this->quiz->update([
+        'pass_threshold_percent' => 67,
+    ]);
+
+    // Create two additional questions.
+    $secondQuestion = QuizQuestion::factory()
+        ->for($this->quiz)
+        ->create([
+            'position' => 2,
+            'multiple' => false,
+        ]);
+
+    $thirdQuestion = QuizQuestion::factory()
+        ->for($this->quiz)
+        ->create([
+            'position' => 3,
+            'multiple' => false,
+        ]);
+
+    $secondCorrectChoice = QuizChoice::factory()
+        ->for($secondQuestion)
+        ->correct()
+        ->create();
+
+    $thirdWrongChoice = QuizChoice::factory()
+        ->for($thirdQuestion)
+        ->create();
+
+    ($this->asStudent)()
+        ->post(route('lessons.quiz.submit', $this->lesson), [
+            'answers' => [
+                $this->question->id => [
+                    $this->correctChoice->id,
+                ],
+                $secondQuestion->id => [
+                    $secondCorrectChoice->id,
+                ],
+                $thirdQuestion->id => [
+                    $thirdWrongChoice->id,
+                ],
+            ],
+        ])
+        ->assertRedirect(route('lessons.show', $this->lesson))
+        ->assertSessionHas('quiz_result.score', 67)
+        ->assertSessionHas('quiz_result.passed', false);
+
+    $this->assertDatabaseHas('quiz_attempts', [
+        'quiz_id' => $this->quiz->id,
+        'user_id' => $this->student->id,
+        'score_percent' => 67,
+        'passed' => false,
+    ]);
+
+    $this->assertDatabaseMissing('lesson_completions', [
+        'user_id' => $this->student->id,
+        'lesson_id' => $this->lesson->id,
+    ]);
+});

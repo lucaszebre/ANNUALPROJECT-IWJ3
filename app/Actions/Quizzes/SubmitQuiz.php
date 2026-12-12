@@ -1,3 +1,4 @@
+
 <?php
 
 namespace App\Actions\Quizzes;
@@ -99,8 +100,15 @@ class SubmitQuiz
                 );
             }
 
+            $totalQuestions = $questions->count();
+            $threshold = $quiz->pass_threshold_percent;
+
+            // Compare exact values before rounding.
+            $passed = ($correctQuestions * 100) >= ($threshold * $totalQuestions);
+
+            // Round only the score stored for display.
             $score = (int) round(
-                ($correctQuestions / $questions->count()) * 100
+                ($correctQuestions / $totalQuestions) * 100
             );
 
             $attempt = QuizAttempt::create([
@@ -108,7 +116,7 @@ class SubmitQuiz
                 'quiz_id' => $quiz->id,
                 'user_id' => $userId,
                 'score_percent' => $score,
-                'passed' => $score >= $quiz->pass_threshold_percent,
+                'passed' => $passed,
             ]);
 
             $attempt->choices()->sync($selectedChoiceIds);
