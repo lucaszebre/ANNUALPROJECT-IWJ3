@@ -17,6 +17,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -130,6 +131,12 @@ class ExerciseForm extends Component
      */
     public function saveAndRun(SaveExercise $saveExercise, QueueSubmission $queue): void
     {
+        // Checked before saving: once saved, a refused run would leave the teacher unsure
+        // whether their changes were kept (the button is disabled, but a second tab is not).
+        if ($this->reference?->isPending()) {
+            throw ValidationException::withMessages(['code' => __('The reference run is not finished: nothing was saved. Try again once it is graded.')]);
+        }
+
         $exercise = $this->persist($saveExercise);
 
         /** @var User $user */

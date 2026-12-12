@@ -336,6 +336,19 @@ it('keeps a passing solution verified when saving without changes', function () 
     expect(Exercise::query()->sole()->isSolutionVerified())->toBeTrue();
 });
 
+it('saves nothing when a reference run is still pending, and says so', function () {
+    Queue::fake();
+    filledExerciseForm()->call('saveAndRun');
+
+    // A second tab: the button there is not disabled.
+    exerciseForm()->set('statement', 'Énoncé modifié dans un autre onglet.')->call('saveAndRun')
+        ->assertHasErrors('code')
+        ->assertSee('rien n’a été enregistré');
+
+    expect(Exercise::query()->sole()->statement)->toBe('Affichez la somme de deux entiers.')
+        ->and(Submission::query()->count())->toBe(1);
+});
+
 it('runs one reference run at a time and counts it in the quota', function () {
     Queue::fake();
     filledExerciseForm()->call('saveAndRun');
