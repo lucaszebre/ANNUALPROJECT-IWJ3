@@ -186,17 +186,16 @@ it('swaps the width and height of a rotated phone video', function () {
 });
 
 it('uploads nothing when the video is deleted while it is transcoded', function () {
-        // The worst order: the video is deleted and its folder cleaned up before ffmpeg finishes.
-        fakeFfmpeg(whileTranscoding: function () {
-            Video::whereKey($this->video->id)->first()?->delete();
-            (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
-        });
+    // The worst order: the video is deleted and its folder cleaned up before ffmpeg finishes.
+    fakeFfmpeg(whileTranscoding: function () {
+        Video::whereKey($this->video->id)->first()?->delete();
+        (new DeleteVideoFiles('organizations/org/videos/abc'))->handle();
+    });
 
-        (new TranscodeVideo($this->video))->handle();
+    (new TranscodeVideo($this->video))->handle();
 
-        expect(Video::whereKey($this->video->id)->exists())->toBeFalse()
-            ->and(Storage::disk('s3')->allFiles('organizations/org/videos/abc'))->toBe([])
-            ->and(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
-
-        Queue::assertNotPushed(TranscribeVideo::class);
+    expect(Video::whereKey($this->video->id)->exists())->toBeFalse()
+        ->and(Storage::disk('s3')->allFiles('organizations/org/videos/abc'))->toBe([])
+        ->and(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
+    Queue::assertNotPushed(TranscribeVideo::class);
 });
