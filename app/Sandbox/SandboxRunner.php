@@ -17,8 +17,12 @@ class SandboxRunner
     /** "nobody" in the Alpine images. */
     private const USER = '65534:65534';
 
-    /** `docker run` exits with 125 when Docker itself fails, not the program. */
-    private const DOCKER_ERROR = 125;
+    /**
+     * `docker run` exits with 125 when Docker itself fails, 126 when the image's command cannot
+     * be run, 127 when it is not found; the shell also returns 127 when the docker binary is
+     * missing. run.sh maps a program's own 125-127 to 1, so these always mean the sandbox broke.
+     */
+    private const DOCKER_ERRORS = [125, 126, 127];
 
     /** 128 + SIGKILL: run.sh's timeout, or the OOM killer. */
     private const KILLED = 137;
@@ -80,7 +84,7 @@ class SandboxRunner
             $timedOut = true;
         }
 
-        if ($result->exitCode() === self::DOCKER_ERROR && ! $timedOut && ! $truncated) {
+        if (in_array($result->exitCode(), self::DOCKER_ERRORS, true) && ! $timedOut && ! $truncated) {
             throw new SandboxException('The sandbox could not run the code: '.trim($stderr));
         }
 
