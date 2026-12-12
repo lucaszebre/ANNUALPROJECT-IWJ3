@@ -36,7 +36,11 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/profile', ProfileController::class)->name('profile');
 
     Route::middleware('organization.selected')->group(function (): void {
+
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+        Route::view('/teaching/comments/unanswered', 'teaching.unanswered-comments')
+            ->name('teaching.comments.unanswered');
 
         Route::get('/mes-apprentissages', LearningController::class)->name('learning');
 

@@ -64,6 +64,46 @@ it('shows comments on the lesson page to an enrolled student', function () {
         ->assertDontSee('<script>alert(1)</script>', false);
 });
 
+it('opens a requested comment on its page and seeks to its timecode', function () {
+    Video::factory()->ready()->for($this->lesson)->create(['duration_seconds' => 600]);
+    $target = null;
+
+    foreach (range(1, 11) as $number) {
+        $createdAt = now()->subMinutes(12 - $number);
+        $comment = Comment::factory()->for($this->lesson)->create([
+            'body' => "Question {$number}",
+            'timecode_seconds' => 15,
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ]);
+
+        if ($number === 1) {
+            $target = $comment;
+        }
+    }
+
+    $response = $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', [
+            'lesson' => $this->lesson,
+            't' => 15,
+            'comment' => $target->id,
+        ]))
+        ->assertOk()
+        ->assertSee('Question 1')
+        ->assertSee('id="comment-'.$target->id.'"', false)
+        ->assertSee('data-lesson-video', false)
+        ->assertSee('Aller à 00:15 (11 commentaires)')
+        ->assertSee('data-player-timeline', false)
+        ->assertSee('data-timecode="15"', false)
+        ->assertSee('style="left: 2.5%"', false);
+
+    $html = $response->getContent();
+    expect(strpos($html, 'data-player-timeline'))
+        ->toBeGreaterThan(strpos($html, 'data-lesson-player'))
+        ->toBeLessThan(strpos($html, 'id="lesson-comments-heading"'));
+});
+
 it('redirects guests to login before showing lesson comments', function () {
     $this->get(route('lessons.show', $this->lesson))
         ->assertRedirect(route('login'));

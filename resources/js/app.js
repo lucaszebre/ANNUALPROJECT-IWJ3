@@ -6,6 +6,13 @@ document.addEventListener('alpine:init', () => {
         error: false,
         nativePlayback: false,
         reloadedAfterForbidden: false,
+        initialTimecode: null,
+        updateTimeline: null,
+        currentTime: 0,
+        duration: 0,
+        isPlaying: false,
+        isMuted: false,
+        captionsEnabled: false,
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -14,6 +21,59 @@ document.addEventListener('alpine:init', () => {
             if (!source || !video) {
                 this.error = true;
                 return;
+            }
+
+            this.updateTimeline = () => {
+                this.duration = Number.isFinite(video.duration) ? video.duration : 0;
+                this.currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+                this.isPlaying = !video.paused && !video.ended;
+                this.isMuted = video.muted || video.volume === 0;
+
+                const timeline = this.$refs.timeline;
+                if (timeline) {
+                    timeline.max = String(this.duration || 0);
+                    timeline.value = String(this.currentTime);
+                }
+
+                this.$el.querySelectorAll('[data-timecode]').forEach((marker) => {
+                    const timecode = Number(marker.dataset.timecode);
+                    const valid = Number.isFinite(timecode)
+                        && timecode >= 0
+                        && this.duration > 0
+                        && timecode <= this.duration;
+
+                    marker.hidden = !valid;
+                    if (valid) {
+                        marker.style.left = `${Math.min((timecode / this.duration) * 100, 100)}%`;
+                    }
+                });
+            };
+
+            video.addEventListener('timeupdate', this.updateTimeline);
+            video.addEventListener('loadedmetadata', this.updateTimeline);
+            video.addEventListener('durationchange', this.updateTimeline);
+            video.addEventListener('play', this.updateTimeline);
+            video.addEventListener('pause', this.updateTimeline);
+            video.addEventListener('volumechange', this.updateTimeline);
+            if (video.readyState >= 1) {
+                this.updateTimeline();
+            }
+
+            const requestedTime = new URLSearchParams(window.location.search).get('t');
+            if (requestedTime !== null && /^\d+$/.test(requestedTime)) {
+                this.initialTimecode = Number(requestedTime);
+                const seekToRequestedTime = () => {
+                    if (Number.isFinite(video.duration) && video.duration > 0) {
+                        this.seek(this.initialTimecode, false);
+                        video.removeEventListener('loadedmetadata', seekToRequestedTime);
+                        video.removeEventListener('durationchange', seekToRequestedTime);
+                    }
+                };
+                video.addEventListener('loadedmetadata', seekToRequestedTime);
+                video.addEventListener('durationchange', seekToRequestedTime);
+                if (video.readyState >= 1) {
+                    seekToRequestedTime();
+                }
             }
 
             try {
@@ -67,7 +127,6 @@ document.addEventListener('alpine:init', () => {
                 this.hls?.destroy();
                 this.hls = null;
 
-                // Keep native playback as a fallback if the bundled module fails.
                 this.useNative(video, source);
             }
         },
@@ -106,8 +165,188 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        async togglePlayback() {
+            const video = this.$refs.video;
+            if (video.paused) {
+                try {
+                    await video.play();
+                } catch (error) {
+                    console.error('[Player] Lecture impossible', error);
+                }
+            } else {
+                video.pause();
+            }
+            this.updateTimeline?.();
+        },
+
+        seekTo(value) {
+            const seconds = Number(value);
+            if (!Number.isFinite(seconds) || seconds < 0 || !Number.isFinite(this.$refs.video.duration)) {
+                return;
+            }
+            this.$refs.video.currentTime = Math.min(seconds, this.$refs.video.duration);
+        },
+
+        toggleMute() {
+            this.$refs.video.muted = !this.$refs.video.muted;
+            this.updateTimeline?.();
+        },
+
+        setVolume(value) {
+            const volume = Number(value);
+        
+            if (!Number.isFinite(volume)) {
+                return;
+            }
+        
+            const video = this.$refs.video;
+        
+            video.volume = Math.max(0, Math.min(1, volume));
+            video.muted = volume === 0;
+        
+            this.updateTimeline?.();
+        },
+        
+        setPlaybackRate(value) {
+            const rate = Number(value);
+        
+            if (!Number.isFinite(rate) || rate <= 0) {
+                return;
+            }
+        
+            this.$refs.video.playbackRate = rate;
+        },
+        
+        toggleCaptions() {
+            const tracks = this.$refs.video.textTracks;
+        
+            if (!tracks || tracks.length === 0) {
+                return;
+            }
+        
+            this.captionsEnabled = !this.captionsEnabled;
+        
+            for (const track of tracks) {
+                if (track.kind === 'subtitles' || track.kind === 'captions') {
+                    track.mode = this.captionsEnabled ? 'showing' : 'disabled';
+                }
+            }
+        },
+
+        async toggleFullscreen() {
+            const player = this.$el;
+            const video = this.$refs.video;
+        
+            try {
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen();
+                    return;
+                }
+        
+                if (player.requestFullscreen) {
+                    await player.requestFullscreen();
+                    return;
+                }
+        
+                if (typeof video.webkitEnterFullscreen === 'function') {
+                    video.webkitEnterFullscreen();
+                }
+            } catch (error) {
+                console.error('[Player] Plein écran indisponible', error);
+            }
+        },
+
+        formatTime(value) {
+            if (!Number.isFinite(value) || value < 0) {
+                return '0:00';
+            }
+            const total = Math.floor(value);
+            const hours = Math.floor(total / 3600);
+            const minutes = Math.floor((total % 3600) / 60);
+            const seconds = total % 60;
+            return hours > 0
+                ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+                : `${minutes}:${String(seconds).padStart(2, '0')}`;
+        },
+
+        addMarker(seconds) {
+            const timecode = Number(seconds);
+            if (!Number.isInteger(timecode) || timecode < 0 || !this.duration || timecode > this.duration) {
+                return;
+            }
+
+            const markers = this.$refs.markers;
+            if (!markers) {
+                return;
+            }
+
+            const existing = [...markers.querySelectorAll('[data-timecode]')]
+                .find((marker) => Number(marker.dataset.timecode) === timecode);
+
+            if (existing) {
+                const count = Number(existing.dataset.commentCount || 1) + 1;
+                existing.dataset.commentCount = String(count);
+                existing.setAttribute('aria-label', `Aller à ${this.formatTime(timecode)} (${count} commentaires)`);
+                return;
+            }
+
+            const marker = document.createElement('button');
+            marker.type = 'button';
+            marker.dataset.timecode = String(timecode);
+            marker.dataset.commentCount = '1';
+            marker.style.left = `${(timecode / this.duration) * 100}%`;
+            marker.className = 'pointer-events-auto absolute top-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow';
+            marker.setAttribute('aria-label', `Aller à ${this.formatTime(timecode)}`);
+            marker.addEventListener('click', () => this.seek(timecode));
+            markers.append(marker);
+        },
+
+        captureCurrentTime() {
+            const currentTime = this.$refs.video.currentTime;
+
+            if (Number.isFinite(currentTime) && currentTime >= 0) {
+                this.$dispatch('lesson-player-current-time', {
+                    seconds: Math.floor(currentTime),
+                });
+
+                const form = document.querySelector('[data-lesson-comment-form]');
+                form?.scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'center',
+                });
+                document.querySelector('#comment-body')?.focus({ preventScroll: true });
+            }
+        },
+
+        seek(seconds, shouldScroll = true) {
+            const video = this.$refs.video;
+            const requested = Number(seconds);
+        
+            if (!Number.isFinite(requested) || requested < 0) {
+                return;
+            }
+        
+            video.currentTime = Number.isFinite(video.duration)
+                ? Math.min(requested, video.duration)
+                : requested;
+        
+            if (shouldScroll) {
+                this.$el.scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'center',
+                });
+            }
+        },
+
         destroy() {
             this.hls?.destroy();
+            const video = this.$refs.video;
+            video?.removeEventListener('timeupdate', this.updateTimeline);
+            video?.removeEventListener('loadedmetadata', this.updateTimeline);
+            video?.removeEventListener('durationchange', this.updateTimeline);
+            video?.removeEventListener('play', this.updateTimeline);
+            video?.removeEventListener('pause', this.updateTimeline);
+            video?.removeEventListener('volumechange', this.updateTimeline);
         },
     }));
 
