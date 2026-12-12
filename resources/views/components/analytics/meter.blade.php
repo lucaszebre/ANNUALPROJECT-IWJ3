@@ -1,8 +1,8 @@
 {{--
     One row of a meter list (#38): a name, a bar and one figure, bars aligned across rows. Under
     640 px the bar drops under the name. The fill is the chart colour on a track of the same
-    green; $detail (optional) is the secondary figure, shown on hover and focus and read by
-    screen readers. A null $value draws an empty track with "—".
+    green; $detail (optional) is the secondary figure, shown on hover and read by screen
+    readers. A null $value draws an empty track with "—".
 --}}
 @props(['label', 'value' => null, 'detail' => null])
 

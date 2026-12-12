@@ -13,7 +13,9 @@
 
 @php
     $total = max($points[0]['viewers'] ?? 0, 1);
-    $end = max($duration ?? 0, (end($points)['start'] ?? 0) + \App\Support\VideoRetention::BUCKET_SECONDS, 1);
+    // The axis ends with the video; without a known length, after the last bucket.
+    $lastStart = end($points)['start'] ?? 0;
+    $end = $duration > $lastStart ? $duration : $lastStart + \App\Support\VideoRetention::BUCKET_SECONDS;
     $time = fn (int $s) => intdiv($s, 60).':'.str_pad((string) ($s % 60), 2, '0', STR_PAD_LEFT);
 
     $series = array_map(fn (array $p) => [
@@ -41,7 +43,7 @@
                   move(d) { this.i = Math.min(this.points.length - 1, Math.max(0, (this.i ?? this.points.length - 1) + d)); } }">
     <div class="pt-2 pr-10 pb-7 pl-11">
         <div x-ref="plot" class="relative h-48 rounded-tile outline-none focus-visible:ring-3 focus-visible:ring-primary/30 sm:h-56" tabindex="0" role="img"
-             aria-label="{{ $label }} : {{ $last['pct'] }} % des spectateurs regardent jusqu’à la fin. Utilisez les flèches pour parcourir la courbe."
+             aria-label="{{ $label }} : {{ $last['pct'] }} % des spectateurs atteignent les 10 dernières secondes. Utilisez les flèches pour parcourir la courbe."
              x-on:pointermove="pick($event)" x-on:pointerleave="i = null" x-on:blur="i = null"
              x-on:focus="i = points.length - 1" x-on:keydown.arrow-left.prevent="move(-1)" x-on:keydown.arrow-right.prevent="move(1)">
             <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
