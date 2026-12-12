@@ -13,6 +13,7 @@ use App\Models\Organization;
 use App\Models\Submission;
 use App\Models\User;
 use App\Support\CurrentOrganization;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -157,6 +158,43 @@ describe('submitting', function () {
         expect(Submission::query()->count())->toBe(1);
     });
 
+    it('no longer blocks the student once a run is given up', function () {
+        Submission::factory()->for($this->exercise)->for($this->student)->create([
+            'status' => SubmissionStatus::Queued,
+            'created_at' => now()->subMinutes(config('sandbox.stale_after_minutes') + 1),
+        ]);
+
+        // The page keeps waiting until submissions:expire-stale turns it into an error...
+        editor()->assertSeeHtml('wire:poll')->assertDontSee('tests réussis')
+            // ...but the student is not blocked meanwhile.
+            ->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+
+        Queue::assertPushed(RunSubmission::class, 1);
+    });
+
+    it('limits how many runs a student starts per minute', function () {
+        config(['sandbox.runs_per_minute' => 2]);
+
+        foreach (range(1, 2) as $run) {
+            editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+            Submission::query()->where('user_id', $this->student->id)->update(['status' => SubmissionStatus::Failed]);
+        }
+
+        editor()->set('code', 'print(3)')->call('submit')->assertHasErrors('code')
+            ->assertSee('Trop d’exécutions. Réessayez dans');
+        Queue::assertPushed(RunSubmission::class, 2);
+
+        $this->travel(61)->seconds();
+        editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+    });
+
+    it('does not count the runs the sandbox could not carry out against the quota', function () {
+        $this->organization->update(['code_runs_quota_monthly' => 1]);
+        Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Error]);
+
+        editor()->set('code', 'print(3)')->call('submit')->assertHasNoErrors();
+    });
+
     it('refuses empty code and code over the sandbox limit (in bytes)', function () {
         editor()->set('code', '')->call('submit')->assertHasErrors(['code' => 'required']);
 
@@ -275,4 +313,40 @@ it('shows no exercise on a lesson without one', function () {
     $this->get(route('lessons.show', $other))
         ->assertOk()
         ->assertDontSeeLivewire(ExerciseEditor::class);
+});
+
+it('gives up the submissions no worker finished in time, in every organisation', function () {
+    $queuedTooLong = now()->subMinutes(config('sandbox.stale_after_minutes') + 1);
+    $runningTooLong = now()->subMinutes(config('sandbox.stale_running_minutes') + 1);
+    $queued = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Queued, 'created_at' => $queuedTooLong]);
+    $died = Submission::factory()->for($this->exercise)->create([
+        'status' => SubmissionStatus::Running, 'created_at' => $queuedTooLong, 'started_at' => $runningTooLong, 'tests_passed' => 1, 'tests_total' => 2,
+    ]);
+    $died->results()->create(['exercise_test_id' => $this->visible->id, 'passed' => true]);
+    // Waited in a backlog, then claimed a minute ago: still being graded.
+    $backlog = Submission::factory()->for($this->exercise)->create([
+        'status' => SubmissionStatus::Running, 'created_at' => $queuedTooLong, 'started_at' => now()->subMinute(),
+    ]);
+    $recent = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Queued]);
+    $graded = Submission::factory()->for($this->exercise)->create(['status' => SubmissionStatus::Passed, 'created_at' => $queuedTooLong]);
+    app(CurrentOrganization::class)->forget();
+    $elsewhere = Submission::factory()->create(['status' => SubmissionStatus::Queued, 'created_at' => $queuedTooLong]);
+
+    $this->artisan('submissions:expire-stale')->assertSuccessful();
+
+    $fresh = fn (Submission $submission) => Submission::withoutGlobalScopes()->find($submission->id);
+    expect($fresh($queued)->status)->toBe(SubmissionStatus::Error)
+        ->and($fresh($elsewhere)->status)->toBe(SubmissionStatus::Error)
+        ->and($fresh($died))->status->toBe(SubmissionStatus::Error)->tests_passed->toBe(0)
+        ->and($died->results()->count())->toBe(0)
+        ->and($fresh($backlog)->status)->toBe(SubmissionStatus::Running)
+        ->and($fresh($recent)->status)->toBe(SubmissionStatus::Queued)
+        ->and($fresh($graded)->status)->toBe(SubmissionStatus::Passed);
+});
+
+it('runs the stale submissions check every minute', function () {
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn ($event) => str_contains($event->command ?? '', 'submissions:expire-stale'));
+
+    expect($event)->not->toBeNull()->and($event->expression)->toBe('* * * * *');
 });

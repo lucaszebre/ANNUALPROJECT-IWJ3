@@ -6,20 +6,6 @@
     $current = $this->current;
     $pending = $current?->isPending() ?? false;
     $examples = $tests->where('is_hidden', false);
-    $statusLabels = [
-        'queued' => 'En attente',
-        'running' => 'En cours',
-        'passed' => 'Réussi',
-        'failed' => 'Échoué',
-        'error' => 'Erreur',
-    ];
-    $statusClasses = [
-        'queued' => 'bg-canvas text-muted',
-        'running' => 'bg-sky text-sky-ink',
-        'passed' => 'bg-soft text-success',
-        'failed' => 'bg-error-soft text-error',
-        'error' => 'bg-warning-soft text-warning',
-    ];
 @endphp
 
 <section
@@ -146,8 +132,8 @@
                 @foreach ($this->history as $submission)
                     <li class="flex flex-wrap items-center justify-between gap-2 rounded-tile bg-canvas px-3 py-2 text-sm">
                         <span class="flex items-center gap-2">
-                            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $statusClasses[$submission->status->value] }}">
-                                {{ $statusLabels[$submission->status->value] }}
+                            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $submission->status->badgeClasses() }}">
+                                {{ $submission->status->label() }}
                             </span>
                             @unless ($submission->isPending())
                                 <span class="text-muted">{{ $submission->tests_passed }} / {{ $submission->tests_total }}</span>

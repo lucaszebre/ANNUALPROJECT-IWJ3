@@ -9,6 +9,8 @@ use App\Models\Submission;
 use App\Sandbox\SandboxRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -59,12 +61,26 @@ class RunSubmission implements ShouldQueue
         $exercise = $submission->exercise;
         $tests = $exercise->tests;
 
+        // Claim the run: only one worker grades it, and never one that is given up, whether
+        // submissions:expire-stale already marked it or not: past the cutoff the student may
+        // already have submitted again (same rule as the submit gate, Submission::pending).
+        $claimed = Submission::withoutGlobalScopes()
+            ->whereKey($submission->getKey())
+            ->where('status', SubmissionStatus::Queued)
+            ->pending()
+            ->update([
+                'status' => SubmissionStatus::Running,
+                'started_at' => now(),
+                'tests_passed' => 0,
+                'tests_total' => $tests->count(),
+            ]);
+
+        if ($claimed === 0) {
+            return;
+        }
+
+        $submission->refresh();
         $submission->results()->delete();
-        $submission->update([
-            'status' => SubmissionStatus::Running,
-            'tests_passed' => 0,
-            'tests_total' => $tests->count(),
-        ]);
 
         $passed = 0;
         $started = hrtime(true);
@@ -101,11 +117,23 @@ class RunSubmission implements ShouldQueue
             $passed += (int) $ok;
         }
 
-        $submission->update([
-            'status' => $tests->isNotEmpty() && $passed === $tests->count() ? SubmissionStatus::Passed : SubmissionStatus::Failed,
-            'tests_passed' => $passed,
-            'finished_at' => now(),
-        ]);
+        // Only if still ours: a run given up while it was being graded stays an error. Through the
+        // model, so the saved hook validates the lesson on a pass (LessonCompletions::record).
+        DB::transaction(function () use ($submission, $tests, $passed): void {
+            $current = Submission::withoutGlobalScopes()->whereKey($submission->getKey())->lockForUpdate()->first();
+
+            if ($current?->status !== SubmissionStatus::Running) {
+                $submission->results()->delete();
+
+                return;
+            }
+
+            $current->update([
+                'status' => $tests->isNotEmpty() && $passed === $tests->count() ? SubmissionStatus::Passed : SubmissionStatus::Failed,
+                'tests_passed' => $passed,
+                'finished_at' => now(),
+            ]);
+        });
     }
 
     /**
@@ -113,10 +141,16 @@ class RunSubmission implements ShouldQueue
      */
     public function failed(?Throwable $exception): void
     {
-        // A redelivered job must not turn a graded submission into an error.
-        Submission::whereKey($this->submission->getKey())
-            ->whereNotIn('status', [SubmissionStatus::Passed, SubmissionStatus::Failed])
-            ->update(['status' => SubmissionStatus::Error, 'finished_at' => now()]);
+        // A redelivered job must not turn a graded submission into an error, and an error never
+        // lists the tests run before the failure (Submission::giveUp).
+        Submission::giveUp(Submission::withoutGlobalScopes()->whereKey($this->submission->getKey()));
+
+        // One line per submission makes a broken worker (no docker binary, proxy down) easy to
+        // spot in the logs, not only in failed_jobs.
+        Log::warning('Sandbox run failed', [
+            'submission_id' => $this->submission->getKey(),
+            'exception' => $exception?->getMessage(),
+        ]);
     }
 
     /**

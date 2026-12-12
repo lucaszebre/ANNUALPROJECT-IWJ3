@@ -331,6 +331,16 @@ describe('the prerequisites form', function () {
         expect($this->b->prerequisites()->count())->toBe(0);
     });
 
+    it('shows on the editor an error about a single lesson of the list', function () {
+        $this->actingAs($this->teacher)->withSession(['current_organization_id' => $this->organization->id]);
+
+        $this->from(route('teaching.lessons.edit', $this->d))
+            ->followingRedirects()
+            ->put(route('lessons.prerequisites.update', $this->d), ['prerequisite_ids' => ['not-a-uuid']])
+            ->assertOk()
+            ->assertSee('Le champ prérequis est invalide.');
+    });
+
     it('tells the teacher to add lessons when the course has only this one', function () {
         $course = Course::factory()->for($this->organization)->create(['owner_id' => $this->teacher->id]);
         $only = Lesson::factory()->for($course)->create();
