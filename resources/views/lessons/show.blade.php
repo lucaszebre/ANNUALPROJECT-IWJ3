@@ -282,10 +282,7 @@
                                     <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
                                         {{ $item->position }}
                                     </span>
-                                    <span>
-                                        {{ $item->title }}
-                                        <span class="sr-only">(leçon verrouillée)</span>
-                                    </span>
+                                    <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
                                 </span>
                             @else
                                 <a href="{{ route('lessons.show', $item) }}"
