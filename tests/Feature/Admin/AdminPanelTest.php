@@ -205,7 +205,7 @@ it('suspends a member, who then loses access to the organisation', function () {
         ->and($this->student->fresh()->roleIn($this->organization->id))->toBeNull();
 
     $this->actingAs($this->student)
-        ->get(route('dashboard'))
+        ->get(route('learning'))
         ->assertRedirect(route('organizations.select'));
 
     // The organisation is no longer offered after login either.
@@ -221,7 +221,7 @@ it('keeps the access of a suspended member to their other organisations', functi
 
     $this->actingAs($this->student)
         ->withSession(['current_organization_id' => $other->id])
-        ->get(route('dashboard'))
+        ->get(route('learning'))
         ->assertOk();
 });
 
@@ -235,7 +235,7 @@ it('reactivates a suspended member', function () {
 
     expect($membership->fresh()->suspended_at)->toBeNull();
 
-    $this->actingAs($this->student)->get(route('dashboard'))->assertOk();
+    $this->actingAs($this->student)->get(route('learning'))->assertOk();
 });
 
 it('takes the admin rights away from a suspended admin', function () {
