@@ -134,6 +134,26 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Nightly database dump into ./backups/db, restored into a scratch database to prove it works,
+  # kept BACKUP_KEEP_DAYS days (#45, docs/backups.md). Nothing depends on it.
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["sh", "/backup/backup.sh", "--loop"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      PGUSER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./docker/backup:/backup:ro
+      - ./backups:/backups # on the host, to copy the dumps off the VPS
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   # No published port: the browser reaches the S3 API through Caddy (S3_SITE_ADDRESS).
   garage:
     build:
