@@ -33,7 +33,8 @@ class UserController extends Controller
         $memberships = $this->memberships($current)
             ->select('memberships.*')
             ->join('users', 'users.id', '=', 'memberships.user_id')
-            ->with('user')
+            // Courses are scoped to the current organisation: the count is the courses they teach here.
+            ->with(['user' => fn ($query) => $query->withCount('ownedCourses')])
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $like = '%'.addcslashes(mb_strtolower($search), '%_\\').'%';
                 $query->where(fn (Builder $q) => $q
@@ -62,7 +63,18 @@ class UserController extends Controller
         $validated = $request->validate(['role' => ['required', Rule::enum(MemberRole::class)]]);
         $membership->update(['role' => $validated['role']]);
 
-        return back()->with('toast', "{$membership->user->name} est maintenant {$membership->role->label()}.");
+        $message = "{$membership->user->name} est maintenant {$membership->role->label()}.";
+
+        // A student cannot edit courses: theirs are left to the admins (CoursePolicy::canManageCourse).
+        $courses = $membership->user->ownedCourses()->count();
+        if ($membership->role === MemberRole::Student && $courses > 0) {
+            $message .= ' '.trans_choice('Son cours ne peut plus être modifié|Ses :count cours ne peuvent plus être modifiés', $courses)
+                .' que par un administrateur.';
+
+            return back()->with('toast', ['type' => 'warning', 'message' => $message]);
+        }
+
+        return back()->with('toast', $message);
     }
 
     public function suspend(CurrentOrganization $current, string $membership): RedirectResponse

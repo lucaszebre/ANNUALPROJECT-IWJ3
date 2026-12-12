@@ -19,6 +19,9 @@
                                 @if ($membership->user_id === auth()->id())
                                     <x-badge tone="canvas">Vous</x-badge>
                                 @endif
+                                @if ($membership->user->owned_courses_count > 0)
+                                    <x-badge tone="canvas">{{ trans_choice(':count cours|:count cours', $membership->user->owned_courses_count) }}</x-badge>
+                                @endif
                                 @if ($membership->isSuspended())
                                     <x-badge tone="canvas">Suspendu depuis le {{ $membership->suspended_at->format('d/m/Y') }}</x-badge>
                                 @endif
@@ -27,7 +30,12 @@
                         </div>
 
                         @can('update', $membership)
-                            <form method="POST" action="{{ route('admin.users.role', $membership->id) }}" class="flex items-end gap-2">
+                            {{-- A student cannot edit courses: warn before demoting the teacher of some (only admins could edit them). --}}
+                            <form method="POST" action="{{ route('admin.users.role', $membership->id) }}" class="flex items-end gap-2"
+                                @if ($membership->user->owned_courses_count > 0)
+                                    x-data x-on:submit="if ($el.querySelector('select').value === 'student' && ! confirm(@js($membership->user->name.' ne pourra plus modifier '.trans_choice('son cours|ses :count cours', $membership->user->owned_courses_count).' : seuls les administrateurs le pourront. Continuer ?'))) $event.preventDefault()"
+                                @endif
+                            >
                                 @csrf
                                 @method('PUT')
                                 <x-select :name="'role'" :id="'role-'.$membership->id" :value="$membership->role->value" :options="$roles" class="w-44">

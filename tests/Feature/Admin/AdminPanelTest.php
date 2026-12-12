@@ -133,6 +133,29 @@ it('lets an admin change the role of a member', function () {
     expect($membership->fresh()->role)->toBe(MemberRole::Teacher);
 });
 
+it('shows how many courses each member teaches in the organisation', function () {
+    Course::factory()->for($this->organization)->create(['owner_id' => $this->teacher->id]);
+    Course::factory()->for(Organization::factory())->create(['owner_id' => $this->teacher->id]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.users'))
+        ->assertSee('2 cours') // Découvrir Python and the draft, not the other organisation's
+        ->assertSee('ne pourra plus modifier ses 2 cours', false);
+});
+
+it('warns that a demoted teacher’s courses are left to the admins', function () {
+    $membership = membershipOf($this->teacher, $this->organization);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.users.role', $membership->id), ['role' => 'student'])
+        ->assertSessionHas('toast', [
+            'type' => 'warning',
+            'message' => 'Théo Teacher est maintenant Étudiant. Son cours ne peut plus être modifié que par un administrateur.',
+        ]);
+
+    expect($membership->fresh()->role)->toBe(MemberRole::Student);
+});
+
 it('rejects an unknown role', function () {
     $membership = membershipOf($this->student, $this->organization);
 

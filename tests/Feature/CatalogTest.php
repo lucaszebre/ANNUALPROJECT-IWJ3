@@ -120,6 +120,35 @@ it('shows a member only the courses of their organisation', function () {
     $this->actingAs($student)->get(route('courses.show', $other))->assertNotFound();
 });
 
+it('hides the courses of an organisation the member is suspended from', function () {
+    publishedCourse(['title' => 'Cours de mon école']);
+    $other = Organization::factory()->create();
+    Course::factory()->published()->for($other)->create(['title' => 'Cours de mon autre école']);
+    $student = User::factory()->create();
+    $membership = Membership::factory()->for($this->organization)->for($student)->create();
+    Membership::factory()->for($other)->for($student)->create();
+
+    $membership->update(['suspended_at' => now()]);
+
+    $this->actingAs($student)->get(route('catalog'))
+        ->assertDontSee('Cours de mon école')
+        ->assertSee('Cours de mon autre école');
+});
+
+it('shows no course to a member suspended from their only organisation', function () {
+    publishedCourse(['title' => 'Cours de mon école']);
+    Course::factory()->published()->create(['title' => 'Cours d’une autre école']);
+    $student = User::factory()->create();
+    Membership::factory()->for($this->organization)->for($student)->create(['suspended_at' => now()]);
+
+    $this->actingAs($student)->get(route('catalog'))
+        ->assertDontSee('Cours de mon école')
+        ->assertDontSee('Cours d’une autre école');
+
+    $course = Course::withoutGlobalScopes()->where('title', 'Cours de mon école')->first();
+    $this->actingAs($student)->get(route('courses.show', $course))->assertNotFound();
+});
+
 it('shows a course to a visitor with its programme', function () {
     $course = publishedCourse(['title' => 'Découvrir PHP', 'level' => CourseLevel::Beginner, 'cover_label' => 'PHP']);
     $first = Lesson::factory()->for($course)->create(['position' => 1, 'title' => 'Installer PHP', 'content' => 'Texte']);
