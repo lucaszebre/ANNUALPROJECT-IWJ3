@@ -175,6 +175,17 @@ it('does not grade a run another worker already claimed', function () {
     expect($submission->refresh()->status)->toBe(SubmissionStatus::Running);
 });
 
+it('does not grade a queued run past the cutoff, even before it is marked as an error', function () {
+    Process::fake();
+    $submission = sandboxSubmission();
+    $submission->forceFill(['created_at' => now()->subMinutes(config('sandbox.stale_after_minutes') + 1)])->save();
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh())->status->toBe(SubmissionStatus::Queued)->started_at->toBeNull();
+});
+
 it('leaves a run given up while it was graded as an error, with no results', function () {
     $submission = sandboxSubmission(tests: 1);
     // submissions:expire-stale gives the run up while the container is running.

@@ -61,11 +61,13 @@ class RunSubmission implements ShouldQueue
         $exercise = $submission->exercise;
         $tests = $exercise->tests;
 
-        // Claim the run: only one worker grades it, and never one that submissions:expire-stale
-        // gave up in the meantime (the student may have submitted again since).
+        // Claim the run: only one worker grades it, and never one that is given up, whether
+        // submissions:expire-stale already marked it or not: past the cutoff the student may
+        // already have submitted again (same rule as the submit gate, Submission::pending).
         $claimed = Submission::withoutGlobalScopes()
             ->whereKey($submission->getKey())
             ->where('status', SubmissionStatus::Queued)
+            ->pending()
             ->update([
                 'status' => SubmissionStatus::Running,
                 'started_at' => now(),
