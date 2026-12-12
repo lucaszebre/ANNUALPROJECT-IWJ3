@@ -54,7 +54,7 @@
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
                     @if ($markdown)
-                        <article class="prose prose-slate mt-5 max-w-none prose-headings:font-display prose-a:text-primary prose-code:rounded prose-code:bg-canvas prose-code:px-1 prose-pre:overflow-x-auto">{!! $markdown !!}</article>
+                        <x-prose as="article" class="mt-5">{!! $markdown !!}</x-prose>
                     @else
                         <p class="mt-4 text-sm text-muted">Aucun contenu textuel n’a été ajouté à cette leçon.</p>
                     @endif
