@@ -261,3 +261,18 @@ describe('grading', function () {
             ->and($completion->created_at)->toBe(now()->subDay()->startOfSecond()->toDateTimeString());
     });
 });
+
+it('shows the exercise on its lesson page', function () {
+    $this->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSeeLivewire(ExerciseEditor::class)
+        ->assertSee('Print the sum of two integers.');
+});
+
+it('shows no exercise on a lesson without one', function () {
+    $other = Lesson::factory()->for($this->lesson->course)->create(['position' => 2]);
+
+    $this->get(route('lessons.show', $other))
+        ->assertOk()
+        ->assertDontSeeLivewire(ExerciseEditor::class);
+});
