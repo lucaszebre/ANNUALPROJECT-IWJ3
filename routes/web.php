@@ -9,6 +9,7 @@ use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
+use App\Http\Controllers\LessonPrerequisiteController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
@@ -45,6 +46,9 @@ Route::middleware('auth')->group(function (): void {
             ->name('lessons.complete');
         Route::delete('/lessons/{lesson}/complete', [LessonPageController::class, 'uncomplete'])
             ->name('lessons.uncomplete');
+
+        Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
+            ->name('lessons.prerequisites.update');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
