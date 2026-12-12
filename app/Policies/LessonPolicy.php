@@ -18,7 +18,7 @@ class LessonPolicy
      */
     public function view(User $user, Lesson $lesson): Response
     {
-        $course = $lesson->course()->first();
+        $course = $lesson->course;
         $courses = app(CoursePolicy::class);
 
         if (! $course instanceof Course || ! $courses->view($user, $course)) {

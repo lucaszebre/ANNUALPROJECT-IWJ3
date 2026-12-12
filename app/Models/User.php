@@ -42,6 +42,10 @@ class User extends Authenticatable
      */
     public function roleIn(string $organizationId): ?MemberRole
     {
+        if ($this->relationLoaded('memberships')) {
+            return $this->memberships->firstWhere('organization_id', $organizationId)?->role;
+        }
+
         return $this->memberships()->where('organization_id', $organizationId)->first()?->role;
     }
 
@@ -50,6 +54,9 @@ class User extends Authenticatable
         return $this->hasMany(Course::class, 'owner_id');
     }
 
+    /**
+     * @return BelongsToMany<Course, $this>
+     */
     public function enrolledCourses(): BelongsToMany
     {
         return $this->belongsToMany(Course::class, 'enrollments')->withTimestamps();

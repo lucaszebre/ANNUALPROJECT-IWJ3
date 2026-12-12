@@ -8,6 +8,7 @@ use App\Jobs\Middleware\InOrganization;
 use App\Models\Video;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -24,7 +25,11 @@ use Throwable;
  *     organizations/{org}/videos/{uuid}/hls/360p/index.m3u8 + segment_000.ts ...
  *
  * The video only becomes ready (visible to students) once every file is uploaded.
+ *
+ * A video deleted before the job starts drops the job; one deleted while it runs stops it
+ * without leaving any file behind (#100).
  */
+#[DeleteWhenMissingModels]
 class TranscodeVideo implements ShouldQueue
 {
     use Queueable;
@@ -75,9 +80,21 @@ class TranscodeVideo implements ShouldQueue
             File::put("{$workDir}/hls/master.m3u8", $this->masterPlaylist($renditions, $probe));
             $this->thumbnail($source, "{$workDir}/thumbnail.jpg", $probe['duration']);
 
-            $directory = dirname($this->video->source_path);
+            // Deleted while ffmpeg was running: its files are already gone, upload nothing.
+            if ($this->videoWasDeleted()) {
+                return;
+            }
+
+            $directory = $this->video->directory();
             $hlsBytes = $this->upload("{$workDir}/hls", "{$directory}/hls");
             $this->putFile("{$workDir}/thumbnail.jpg", "{$directory}/thumbnail.jpg");
+
+            // Deleted during the upload: DeleteVideoFiles may have run before these files existed.
+            if ($this->videoWasDeleted()) {
+                Storage::disk('s3')->deleteDirectory($directory);
+
+                return;
+            }
 
             $this->video->update([
                 'status' => VideoStatus::Ready,
@@ -101,6 +118,14 @@ class TranscodeVideo implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $this->video->update(['status' => VideoStatus::Failed]);
+    }
+
+    /**
+     * Read again rather than trusting the model loaded when the job started.
+     */
+    private function videoWasDeleted(): bool
+    {
+        return ! Video::query()->withoutGlobalScopes()->whereKey($this->video->getKey())->exists();
     }
 
     /**

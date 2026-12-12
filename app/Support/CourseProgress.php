@@ -91,8 +91,15 @@ class CourseProgress
 
     public function percent(): int
     {
-        $total = $this->course->lessons->count();
+        return self::percentOf($this->completedCount(), $this->course->lessons->count());
+    }
 
-        return $total === 0 ? 0 : (int) round($this->completedCount() / $total * 100);
+    /**
+     * Completed lessons as a percentage of the course's current lessons: a lesson the teacher
+     * adds later lowers it, which is why it is never stored.
+     */
+    public static function percentOf(int $completed, int $total): int
+    {
+        return $total === 0 ? 0 : (int) round($completed / $total * 100);
     }
 }

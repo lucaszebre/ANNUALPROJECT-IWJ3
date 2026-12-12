@@ -1,0 +1,75 @@
+<section class="rounded-panel border border-line bg-white p-5 sm:p-8" aria-labelledby="lesson-comments-heading">
+    <h2 id="lesson-comments-heading" class="text-title-sm">Commentaires</h2>
+
+    @can('create', [\App\Models\Comment::class, $lesson])
+        <form wire:submit="postComment" class="mt-5 space-y-3">
+            <label for="comment-body" class="block text-sm font-medium">Votre commentaire</label>
+            <textarea id="comment-body" wire:model="body" rows="3" maxlength="5000"
+                class="w-full rounded-field border border-line px-3 py-2 text-sm" required></textarea>
+            @error('body') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+            <x-button type="submit">Publier</x-button>
+        </form>
+    @endcan
+
+    <ol class="mt-6 space-y-5">
+        @forelse ($comments as $comment)
+            <li wire:key="comment-{{ $comment->id }}" class="border-t border-line pt-5">
+                <article>
+                    <p class="text-sm font-semibold">{{ $comment->user->name }}</p>
+                    @if ($comment->trashed())
+                        <p class="mt-2 text-sm italic text-muted">Ce commentaire a été supprimé.</p>
+                    @else
+                        <p class="mt-2 whitespace-pre-wrap text-sm">{{ $comment->body }}</p>
+                    @endif
+                    <p class="mt-2 text-xs text-muted">{{ $comment->created_at->diffForHumans() }}</p>
+
+                    @can('delete', $comment)
+                        <button type="button" wire:click="deleteComment('{{ $comment->id }}')"
+                            class="mt-2 text-xs font-semibold text-red-700 hover:underline">Supprimer</button>
+                    @endcan
+                    @can('report', $comment)
+                        @include('livewire.lessons.partials.report-form', ['reportTarget' => $comment])
+                    @endcan
+                    @error('report') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+
+                    @if ($comment->replies->isNotEmpty())
+                        <ol class="mt-4 ml-4 space-y-4 border-l-2 border-line pl-4">
+                            @foreach ($comment->replies as $reply)
+                                <li wire:key="comment-{{ $reply->id }}">
+                                    <p class="text-sm font-semibold">{{ $reply->user->name }}</p>
+                                    <p class="mt-1 whitespace-pre-wrap text-sm">{{ $reply->body }}</p>
+                                    @can('delete', $reply)
+                                        <button type="button" wire:click="deleteComment('{{ $reply->id }}')"
+                                            class="mt-2 text-xs font-semibold text-red-700 hover:underline">Supprimer</button>
+                                    @endcan
+                                    @can('report', $reply)
+                                        @include('livewire.lessons.partials.report-form', ['reportTarget' => $reply])
+                                    @endcan
+                                </li>
+                            @endforeach
+                        </ol>
+                    @endif
+
+                    @can('reply', $comment)
+                        @if ($replyingTo === $comment->id)
+                            <form wire:submit="reply('{{ $comment->id }}')" class="mt-4 space-y-3">
+                                <label for="comment-reply" class="block text-sm font-medium">Votre réponse</label>
+                                <textarea id="comment-reply" wire:model="replyBody" rows="2" maxlength="5000"
+                                    class="w-full rounded-field border border-line px-3 py-2 text-sm" required></textarea>
+                                @error('replyBody') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+                                <x-button type="submit">Répondre</x-button>
+                            </form>
+                        @else
+                            <button type="button" wire:click="startReply('{{ $comment->id }}')"
+                                class="mt-2 text-xs font-semibold text-primary hover:underline">Répondre</button>
+                        @endif
+                    @endcan
+                </article>
+            </li>
+        @empty
+            <li class="border-t border-line pt-5 text-sm text-muted">Aucun commentaire pour le moment.</li>
+        @endforelse
+    </ol>
+
+    <div class="mt-6">{{ $comments->links() }}</div>
+</section>

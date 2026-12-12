@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
@@ -107,7 +108,7 @@ class CatalogController extends Controller
         $course = Course::visibleTo($request->user())->with(['lessons' => self::unscoped()])->findOrFail($course);
         $lesson = (new CourseProgress($course, $request->user()))->currentLesson();
 
-        if ($lesson && Route::has('lessons.show')) {
+        if ($lesson && Route::has('lessons.show') && Gate::allows('view', $lesson)) {
             return redirect()->route('lessons.show', $lesson);
         }
 
