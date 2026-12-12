@@ -80,7 +80,7 @@
                 </div>
             </div>
 
-            <div class="min-w-0 space-y-6 lg:sticky lg:top-24">
+            <div class="min-w-0 space-y-6">
                 @livewire('lessons.transcript-search', ['lesson' => $lesson])
 
                 <aside class="rounded-panel border border-line bg-white p-5">
