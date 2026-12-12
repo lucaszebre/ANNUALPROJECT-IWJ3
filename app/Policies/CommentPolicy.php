@@ -53,7 +53,7 @@ class CommentPolicy
         return $course instanceof Course
             && $user->roleIn($lesson->organization_id) === MemberRole::Teacher
             && $course->owner_id === $user->getKey()
-            && app(LessonPolicy::class)->view($user, $lesson);
+            && app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function delete(User $user, Comment $comment): bool
@@ -65,7 +65,7 @@ class CommentPolicy
         $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
-            && app(LessonPolicy::class)->view($user, $lesson);
+            && app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function report(User $user, Comment $comment): bool
