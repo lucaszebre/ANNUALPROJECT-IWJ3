@@ -42,12 +42,9 @@
                                     \Illuminate\Support\Facades\Route::has('videos.subtitles')
                                     && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready
                                 )
-                                    <track
-                                        kind="subtitles"
-                                        label="Sous-titres"
+                                    <track kind="subtitles" label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
-                                        srclang="{{ $lesson->video->language->value }}"
-                                    >
+                                        srclang="{{ $lesson->video->language->value }}">
                                 @endif
                             </video>
 
@@ -323,10 +320,7 @@
                                         {{ $item->position }}
                                     </span>
 
-                                    <span>
-                                        {{ $item->title }}
-                                        <span class="sr-only">(leçon verrouillée)</span>
-                                    </span>
+                                    <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
                                 </span>
                             @else
                                 <a
@@ -395,10 +389,7 @@
 
                     @else
                         <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
-                            {{ $lesson->exercise
-                                ? 'Réussissez l’exercice'
-                                : 'Réussissez le quiz' }}
-                            pour terminer cette leçon.
+                            {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.
                         </p>
                     @endif
                 @endif
