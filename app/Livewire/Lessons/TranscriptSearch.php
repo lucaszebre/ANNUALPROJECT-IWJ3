@@ -15,11 +15,16 @@ class TranscriptSearch extends Component
 
     private const SEARCH_LIMIT = 20;
 
+    private const MAX_VISIBLE_SEGMENTS = 1000;
+
+    private const MAX_SEARCH_LENGTH = 120;
+
     #[Locked]
     public string $lessonId;
 
     public string $search = '';
 
+    #[Locked]
     public int $visibleSegments = self::PAGE_SIZE;
 
     public function mount(Lesson $lesson): void
@@ -31,12 +36,16 @@ class TranscriptSearch extends Component
 
     public function updatedSearch(): void
     {
+        $this->search = mb_substr($this->search, 0, self::MAX_SEARCH_LENGTH);
         $this->visibleSegments = self::PAGE_SIZE;
     }
 
     public function loadMore(): void
     {
-        $this->visibleSegments += self::PAGE_SIZE;
+        $this->visibleSegments = min(
+            $this->visibleSegments + self::PAGE_SIZE,
+            self::MAX_VISIBLE_SEGMENTS,
+        );
     }
 
     public function render(): View
@@ -49,6 +58,8 @@ class TranscriptSearch extends Component
 
         Gate::authorize('view', $lesson);
 
+        $term = trim(mb_substr($this->search, 0, self::MAX_SEARCH_LENGTH));
+        $visibleSegments = min(max($this->visibleSegments, self::PAGE_SIZE), self::MAX_VISIBLE_SEGMENTS);
         $segments = collect();
         $hasMoreSegments = false;
         $totalSegments = 0;
@@ -56,15 +67,15 @@ class TranscriptSearch extends Component
         if ($lesson->video && $lesson->video->transcript_status === TranscriptStatus::Ready) {
             $query = $lesson->video->transcriptSegments();
 
-            if (filled(trim($this->search))) {
+            if ($term !== '') {
                 $segments = $query
-                    ->search(trim($this->search))
+                    ->search($term)
                     ->limit(self::SEARCH_LIMIT)
                     ->get();
             } else {
                 $totalSegments = (clone $query)->count();
                 $segments = $query
-                    ->limit($this->visibleSegments)
+                    ->limit($visibleSegments)
                     ->get();
                 $hasMoreSegments = $totalSegments > $segments->count();
             }

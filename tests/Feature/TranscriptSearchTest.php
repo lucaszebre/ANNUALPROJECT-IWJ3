@@ -103,6 +103,17 @@ it('filters transcript segments by an accent-insensitive search', function () {
         ->assertDontSee('La météo est particulièrement agréable aujourd’hui.');
 });
 
+it('limits local search terms to 120 characters', function () {
+    TranscriptSegment::factory()
+        ->for($this->video)
+        ->create(['text' => 'Une fonction récursive appelle la même fonction.']);
+
+    Livewire::actingAs($this->student)
+        ->test(TranscriptSearch::class, ['lesson' => $this->lesson])
+        ->set('search', str_repeat('a', 500))
+        ->assertSee('Aucun résultat pour cette recherche.');
+});
+
 it('does not expose a transcript to a user who cannot view its lesson', function () {
     $outsider = User::factory()->create();
 

@@ -20,7 +20,8 @@ class GlobalSearch extends Component
 
     public function mount(): void
     {
-        $this->search = (string) request()->query('q', '');
+        $query = request()->query('q', '');
+        $this->search = is_string($query) ? mb_substr($query, 0, 120) : '';
     }
 
     public function render(): View

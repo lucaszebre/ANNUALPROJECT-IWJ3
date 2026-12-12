@@ -71,6 +71,44 @@ it('does not expose courses from another organisation', function () {
         ->assertDontSee($foreignCourse->title);
 });
 
+it('does not expose transcript passages from another organisation', function () {
+    $other = Organization::factory()->create();
+
+    $foreignSegment = app(CurrentOrganization::class)->within($other->id, function () use ($other) {
+        $course = Course::factory()->published()->for($other)->create([
+            'title' => 'Cours confidentiel',
+        ]);
+        $lesson = Lesson::factory()->for($course)->create();
+        $video = Video::factory()->ready()->for($lesson)->create([
+            'language' => VideoLanguage::French,
+            'transcript_status' => TranscriptStatus::Ready,
+        ]);
+
+        return TranscriptSegment::factory()->for($video)->create([
+            'text' => 'Le passage confidentiel parle de sécurité récursive.',
+        ]);
+    });
+
+    Livewire::actingAs($this->student)
+        ->test(GlobalSearch::class)
+        ->set('search', 'sécurité récursive')
+        ->assertDontSee('passage confidentiel')
+        ->assertDontSee((string) $foreignSegment->id);
+});
+
+it('searches English transcript passages', function () {
+    $this->video->update(['language' => VideoLanguage::English]);
+
+    TranscriptSegment::factory()->for($this->video)->create([
+        'text' => 'A recursive function calls itself.',
+    ]);
+
+    Livewire::actingAs($this->student)
+        ->test(GlobalSearch::class)
+        ->set('search', 'recursive functions')
+        ->assertSee('recursive function');
+});
+
 it('does not show courses a student is not enrolled in', function () {
     $privateCourse = Course::factory()->published()->for($this->organization)->create([
         'title' => 'Cours non suivi',
