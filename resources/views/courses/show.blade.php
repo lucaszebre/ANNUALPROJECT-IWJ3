@@ -1,4 +1,4 @@
-{{-- Course page (Figma "03 · Découvrir PHP · visiteur" and "09 · Découvrir PHP · connecté"). --}}
+{{-- Course page (Figma "03 · Débuter en Python · visiteur" and "09 · Débuter en Python · connecté"). --}}
 <x-layouts.app :title="$course->title" active="catalog">
     @php
         $lessons = $course->lessons;
