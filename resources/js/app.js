@@ -14,6 +14,20 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
+            const requestedTime = new URLSearchParams(window.location.search).get('t');
+
+            if (requestedTime !== null && Number.isFinite(Number(requestedTime)) && Number(requestedTime) >= 0) {
+                const seekToRequestedTime = () => {
+                    video.currentTime = Number(requestedTime);
+                };
+
+                if (video.readyState >= 1) {
+                    seekToRequestedTime();
+                } else {
+                    video.addEventListener('loadedmetadata', seekToRequestedTime, { once: true });
+                }
+            }
+
             this.seekTranscriptHandler = (event) => {
                 const startMs = Number(event.detail?.startMs);
 

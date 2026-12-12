@@ -35,6 +35,7 @@ Route::middleware('auth')->group(function (): void {
         Route::view('/dashboard', 'dashboard')->name('dashboard');
 
         Route::get('/mes-apprentissages', LearningController::class)->name('learning');
+        Route::view('/search', 'search.index')->name('search');
 
         Route::get('/lessons/{lesson}', [LessonPageController::class, 'show'])
             ->name('lessons.show');
