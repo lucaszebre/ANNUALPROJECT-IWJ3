@@ -101,6 +101,8 @@ it('does not let a student mark an exercise or quiz lesson complete by hand', fu
 });
 
 it('features the course in progress on the learning page', function () {
+    // An apostrophe is escaped in the page: the factory's random company names sometimes have one.
+    $this->organization->update(['name' => "L'École du code"]);
     ($this->asStudent)()->post(route('lessons.complete', $this->lessons[0]));
 
     ($this->asStudent)()
@@ -114,7 +116,7 @@ it('features the course in progress on the learning page', function () {
         ->assertSee('aria-valuenow="25"', false)
         ->assertSee('Reprendre ma leçon')
         ->assertSee('1 cours en cours')
-        ->assertSee('Votre progression est enregistrée automatiquement dans votre organisation : '.$this->organization->name, false);
+        ->assertSee('Votre progression est enregistrée automatiquement dans votre organisation : '.$this->organization->name);
 });
 
 it('features the course completed most recently and lists the others as cards', function () {
