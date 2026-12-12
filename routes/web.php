@@ -11,6 +11,7 @@ use App\Http\Controllers\LessonPageController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
+use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
@@ -52,6 +53,11 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.master');
         Route::get('/videos/{video}/hls/{rendition}/index.m3u8', [VideoPlaylistController::class, 'rendition'])
             ->name('videos.hls.rendition');
+
+        // The player sends a batch every 30 s: 60 a minute leaves room for several tabs.
+        Route::post('/videos/{video}/playback-events', [PlaybackEventController::class, 'store'])
+            ->middleware('throttle:60,1')
+            ->name('videos.playback-events.store');
 
         Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
         Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');
