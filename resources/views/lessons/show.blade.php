@@ -1,3 +1,4 @@
+
 <x-layouts.app :title="$lesson->title" active="learning">
     <div class="page-x py-8 sm:py-10">
         <nav aria-label="Fil d’Ariane" class="mb-6 text-sm text-muted">
@@ -27,10 +28,20 @@
                             x-on:comment-marker-added.window="addMarker($event.detail.seconds)"
                             data-playlist="{{ $lesson->video->playlistUrl() }}"
                             data-lesson-player>
-                            <video x-ref="video" data-lesson-video class="h-full w-full" playsinline preload="metadata"
-                                aria-label="Vidéo de la leçon">
+
+                            <video
+                                x-ref="video"
+                                data-lesson-video
+                                class="h-full w-full"
+                                playsinline
+                                preload="metadata"
+                                aria-label="Vidéo de la leçon"
+                                data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
+
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
-                                    <track kind="subtitles" label="Sous-titres"
+                                    <track
+                                        kind="subtitles"
+                                        label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
                                 @endif
@@ -39,16 +50,29 @@
                             <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
                                 <div data-player-timeline class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
                                     <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40"></div>
+
                                     <div class="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-emerald-400"
-                                        :style="{ width: duration > 0 ? (currentTime / duration * 100) + '%' : '0%' }"></div>
-                                    <input x-ref="timeline" type="range" min="0" max="0" step="0.1" value="0"
+                                        :style="{ width: duration > 0 ? (currentTime / duration * 100) + '%' : '0%' }">
+                                    </div>
+
+                                    <input
+                                        x-ref="timeline"
+                                        type="range"
+                                        min="0"
+                                        max="0"
+                                        step="0.1"
+                                        value="0"
                                         x-on:input="seekTo($event.target.value)"
                                         class="pointer-events-auto absolute inset-0 z-10 h-5 w-full cursor-pointer opacity-0"
                                         aria-label="Position dans la vidéo">
+
                                     <div x-ref="markers" class="pointer-events-none absolute inset-0 z-20">
                                         @foreach ($markers as $timecode => $timecodedComments)
                                             @php($seconds = (int) $timecode)
-                                            <button type="button" data-timecode="{{ $seconds }}"
+
+                                            <button
+                                                type="button"
+                                                data-timecode="{{ $seconds }}"
                                                 data-comment-count="{{ $timecodedComments->count() }}"
                                                 style="left: {{ $lesson->video->duration_seconds > 0 ? min(($seconds / $lesson->video->duration_seconds) * 100, 100) : 0 }}%"
                                                 x-on:click.stop="seek({{ $seconds }})"
@@ -58,23 +82,50 @@
                                         @endforeach
                                     </div>
                                 </div>
+
                                 <div class="mt-2 flex items-center justify-between gap-3 text-xs">
                                     <div class="flex items-center gap-3">
-                                        <button type="button" x-on:click="togglePlayback()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
-                                            x-text="isPlaying ? 'Pause' : 'Lecture'" aria-label="Lecture ou pause"></button>
-                                        <span><span x-text="formatTime(currentTime)">0:00</span> / <span x-text="formatTime(duration)">0:00</span></span>
+                                        <button
+                                            type="button"
+                                            x-on:click="togglePlayback()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isPlaying ? 'Pause' : 'Lecture'"
+                                            aria-label="Lecture ou pause">
+                                        </button>
+
+                                        <span>
+                                            <span x-text="formatTime(currentTime)">0:00</span>
+                                            /
+                                            <span x-text="formatTime(duration)">0:00</span>
+                                        </span>
                                     </div>
+
                                     <div class="flex items-center gap-2">
-                                        <button type="button" x-on:click="toggleMute()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
-                                            x-text="isMuted ? 'Activer le son' : 'Couper le son'"></button>
+                                        <button
+                                            type="button"
+                                            x-on:click="toggleMute()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isMuted ? 'Activer le son' : 'Couper le son'">
+                                        </button>
+
                                         <label class="sr-only" for="video-quality">Qualité vidéo</label>
-                                        <select id="video-quality" x-ref="quality" x-on:change="changeQuality"
+
+                                        <select
+                                            id="video-quality"
+                                            x-ref="quality"
+                                            x-on:change="changeQuality"
                                             x-show="!nativePlayback"
                                             class="pointer-events-auto max-w-28 rounded bg-black/80 px-2 py-1 text-xs text-white"
                                             aria-label="Qualité vidéo">
                                             <option value="-1">Automatique</option>
                                         </select>
-                                        <button type="button" x-on:click="toggleFullscreen()" class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20">Plein écran</button>
+
+                                        <button
+                                            type="button"
+                                            x-on:click="toggleFullscreen()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20">
+                                            Plein écran
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -82,7 +133,9 @@
                             @can('create', [\App\Models\Comment::class, $lesson])
                                 <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
                                     <div class="flex justify-start">
-                                        <button type="button" x-on:click="$dispatch('lesson-player-current-time-request')"
+                                        <button
+                                            type="button"
+                                            x-on:click="$dispatch('lesson-player-current-time-request')"
                                             class="pointer-events-auto rounded-field bg-black/75 px-3 py-2 text-xs font-semibold text-white shadow hover:bg-black/90">
                                             Commenter à l’instant actuel
                                         </button>
@@ -90,25 +143,41 @@
                                 </div>
                             @endcan
 
-                            <p x-cloak x-show="error" role="status" class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">La vidéo ne peut pas être lue pour le moment.</p>
+                            <p
+                                x-cloak
+                                x-show="error"
+                                role="status"
+                                class="absolute inset-x-4 top-4 rounded-card bg-black/80 p-3 text-sm text-white">
+                                La vidéo ne peut pas être lue pour le moment.
+                            </p>
                         </div>
+
                     @elseif ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Failed)
                         <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">
                             Le traitement de cette vidéo a échoué. Merci de contacter votre enseignant.
                         </div>
+
                     @elseif ($lesson->video)
-                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.</div>
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white">
+                            La vidéo est en cours de préparation. Elle sera disponible ici dès que le traitement sera terminé.
+                        </div>
+
                     @else
-                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">Cette leçon ne contient pas de vidéo.</div>
+                        <div class="flex aspect-video items-center justify-center px-6 text-center text-sm text-white/70">
+                            Cette leçon ne contient pas de vidéo.
+                        </div>
                     @endif
                 </section>
 
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>
+
                     @if ($markdown)
                         <article class="prose prose-slate mt-5 max-w-none prose-headings:font-display prose-a:text-primary prose-code:rounded prose-code:bg-canvas prose-code:px-1 prose-pre:overflow-x-auto">{!! $markdown !!}</article>
                     @else
-                        <p class="mt-4 text-sm text-muted">Aucun contenu textuel n’a été ajouté à cette leçon.</p>
+                        <p class="mt-4 text-sm text-muted">
+                            Aucun contenu textuel n’a été ajouté à cette leçon.
+                        </p>
                     @endif
                 </section>
 
@@ -129,21 +198,30 @@
                     @if ($previousLesson)
                         @if (in_array($previousLesson->id, $lockedLessonIds, true))
                             <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
-                                ← {{ $previousLesson->title }} <span class="sr-only">(leçon verrouillée)</span>
+                                ← {{ $previousLesson->title }}
+                                <span class="sr-only">(leçon verrouillée)</span>
                             </span>
                         @else
-                            <a href="{{ route('lessons.show', $previousLesson) }}" class="text-sm font-semibold text-primary hover:underline">← {{ $previousLesson->title }}</a>
+                            <a href="{{ route('lessons.show', $previousLesson) }}"
+                                class="text-sm font-semibold text-primary hover:underline">
+                                ← {{ $previousLesson->title }}
+                            </a>
                         @endif
                     @else
                         <span class="text-sm text-muted">Première leçon</span>
                     @endif
+
                     @if ($nextLesson)
                         @if (in_array($nextLesson->id, $lockedLessonIds, true))
                             <span aria-disabled="true" class="cursor-not-allowed text-sm text-muted opacity-60">
-                                {{ $nextLesson->title }} → <span class="sr-only">(leçon verrouillée)</span>
+                                {{ $nextLesson->title }} →
+                                <span class="sr-only">(leçon verrouillée)</span>
                             </span>
                         @else
-                            <a href="{{ route('lessons.show', $nextLesson) }}" class="text-sm font-semibold text-primary hover:underline">{{ $nextLesson->title }} →</a>
+                            <a href="{{ route('lessons.show', $nextLesson) }}"
+                                class="text-sm font-semibold text-primary hover:underline">
+                                {{ $nextLesson->title }} →
+                            </a>
                         @endif
                     @else
                         <span class="text-sm text-muted">Dernière leçon</span>
@@ -153,20 +231,32 @@
 
             <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
                 <h2 class="font-display text-lg font-bold">Dans ce cours</h2>
-                <p class="mt-1 text-xs text-muted">{{ count($completedIds) }} leçon(s) terminée(s) sur {{ $lessons->count() }}</p>
+
+                <p class="mt-1 text-xs text-muted">
+                    {{ count($completedIds) }} leçon(s) terminée(s) sur {{ $lessons->count() }}
+                </p>
+
                 <ol class="mt-4 space-y-1">
                     @foreach ($lessons as $item)
                         <li>
                             @if (in_array($item->id, $lockedLessonIds, true))
-                                <span aria-disabled="true" @class(['flex cursor-not-allowed items-start gap-3 rounded-tile px-3 py-3 text-sm opacity-60', 'text-muted' => ! $item->is($lesson)])>
-                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ $item->position }}</span>
-                                    <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
+                                <span aria-disabled="true"
+                                    @class(['flex cursor-not-allowed items-start gap-3 rounded-tile px-3 py-3 text-sm opacity-60', 'text-muted' => ! $item->is($lesson)])>
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
+                                        {{ $item->position }}
+                                    </span>
+                                    <span>
+                                        {{ $item->title }}
+                                        <span class="sr-only">(leçon verrouillée)</span>
+                                    </span>
                                 </span>
                             @else
                                 <a href="{{ route('lessons.show', $item) }}"
                                     @class(['flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors', 'bg-soft text-primary font-semibold' => $item->is($lesson), 'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson)])
                                     @if ($item->is($lesson)) aria-current="step" @endif>
-                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">{{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}</span>
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
+                                        {{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}
+                                    </span>
                                     <span>{{ $item->title }}</span>
                                 </a>
                             @endif
@@ -176,19 +266,28 @@
 
                 @if ($isEnrolledStudent)
                     @if ($completionSource !== null)
-                        <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
+                        <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status">
+                            <span aria-hidden="true">✓</span> Leçon terminée
+                        </p>
+
                         @if ($completionSource === \App\Enums\CompletionSource::Manual->value)
                             <form method="POST" action="{{ route('lessons.uncomplete', $lesson) }}" class="mt-2">
                                 @csrf
                                 @method('DELETE')
-                                <x-button type="submit" variant="ghost" size="sm" class="w-full">Marquer comme non terminée</x-button>
+                                <x-button type="submit" variant="ghost" size="sm" class="w-full">
+                                    Marquer comme non terminée
+                                </x-button>
                             </form>
                         @endif
+
                     @elseif ($isManualCompletion)
                         <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
                             @csrf
-                            <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
+                            <x-button type="submit" class="w-full">
+                                Marquer comme terminée
+                            </x-button>
                         </form>
+
                     @else
                         <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
                             {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.

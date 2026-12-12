@@ -1,3 +1,5 @@
+import { trackAllPlayback } from './playback-tracker';
+
 document.addEventListener('alpine:init', () => {
     Alpine.data('hlsLessonPlayer', () => ({
         hls: null,
@@ -390,3 +392,5 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 });
+
+document.addEventListener('DOMContentLoaded', () => trackAllPlayback());

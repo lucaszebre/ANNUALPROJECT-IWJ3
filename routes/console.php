@@ -1,8 +1,16 @@
 <?php
 
+use App\Models\PlaybackEvent;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Deletes old playback events (config videos.playback_events_retention_days), at night.
+Schedule::command('model:prune', ['--model' => [PlaybackEvent::class]])
+    ->dailyAt('03:30')
+    ->withoutOverlapping()
+    ->onOneServer();

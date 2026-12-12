@@ -26,10 +26,10 @@
                                     class="font-mono" x-ref="source" hint="Titres #, listes -, code ```…```. Le HTML brut est retiré." />
                     </div>
                     {{-- Safe: the server sanitises it (Markdown::toSafeHtml). --}}
-                    <div x-show="tab === 'preview'" x-cloak class="prose max-w-none min-h-40 rounded-field border border-line p-4">
+                    <x-prose x-show="tab === 'preview'" x-cloak class="min-h-40 rounded-field border border-line p-4">
                         <p x-show="loading" class="text-muted">Chargement…</p>
                         <div x-show="! loading" x-html="html || '<p class=&quot;text-muted&quot;>Rien à afficher.</p>'"></div>
-                    </div>
+                    </x-prose>
 
                     <div><x-button>Enregistrer</x-button></div>
                 </form>
