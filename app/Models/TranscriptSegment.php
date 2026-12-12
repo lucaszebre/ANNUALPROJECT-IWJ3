@@ -23,6 +23,9 @@ class TranscriptSegment extends Model
     /** @use HasFactory<TranscriptSegmentFactory> */
     use BelongsToOrganization, HasFactory;
 
+    /**
+     * @return BelongsTo<Video, $this>
+     */
     public function video(): BelongsTo
     {
         return $this->belongsTo(Video::class);

@@ -7,7 +7,9 @@ use App\Enums\MemberRole;
 use App\Models\Course;
 use App\Models\TranscriptSegment;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -71,11 +73,13 @@ class GlobalSearch extends Component
      * Keep global search inside the selected organisation and the same course access rules
      * used by CoursePolicy.
      *
-     * @param  Builder<Course>  $query
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
      */
     private function applyVisibility(Builder $query, User $user): void
     {
-        $organizationId = app(\App\Support\CurrentOrganization::class)->id();
+        $organizationId = app(CurrentOrganization::class)->id();
         $role = $organizationId === null ? null : $user->roleIn($organizationId);
 
         if ($role === MemberRole::Admin) {
