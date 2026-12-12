@@ -21,6 +21,8 @@ class AggregateVideoRetentionCommand extends Command
 
     public function handle(): int
     {
+        // An event committed just after a rebuild read the table, but created just before its $asOf,
+        // waits for the video's next event: acceptable for a dashboard refreshed every 10 minutes.
         $watched = DB::table('playback_events')
             ->select('video_id')
             ->groupBy('video_id')

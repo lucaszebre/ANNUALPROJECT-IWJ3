@@ -10,7 +10,7 @@
 
         @if ($course === null)
             <x-empty-state title="Aucun cours pour l’instant" class="mt-9">
-                Les statistiques apparaissent dès qu’un cours a des étudiants inscrits.
+                Créez un cours : ses statistiques apparaîtront ici dès que des étudiants le suivront.
                 <x-slot:action><x-button :href="route('teaching.courses.create')">Créer un cours</x-button></x-slot:action>
             </x-empty-state>
         @else
@@ -39,12 +39,12 @@
             {{-- Drop-off per video --}}
             <section class="mt-12" aria-labelledby="retention-heading">
                 <h2 id="retention-heading" class="text-title-sm">Décrochage par vidéo</h2>
-                <p class="mt-1 text-sm text-muted">Part des spectateurs qui regardent encore à chaque moment. Recalculé toutes les 10 minutes.</p>
+                <p class="mt-1 text-sm text-muted">Part des étudiants inscrits qui regardent encore à chaque moment, sur les {{ config('videos.playback_events_retention_days') }} derniers jours. Recalculé toutes les 10 minutes.</p>
 
                 @forelse ($retention as $video)
                     <x-card class="mt-5" :title="$video['lesson']->title">
                         @if ($video['points'] === [])
-                            <p class="text-sm text-muted">Pas encore de données : personne n’a regardé cette vidéo depuis le dernier calcul.</p>
+                            <p class="text-sm text-muted">Pas de données : aucun étudiant inscrit n’a regardé cette vidéo sur les {{ config('videos.playback_events_retention_days') }} derniers jours, ou elle vient d’être vue et la courbe sera calculée dans les 10 minutes.</p>
                         @else
                             <p class="-mt-2 text-label text-muted">{{ trans_choice(':count spectateur|:count spectateurs', $video['viewers']) }}</p>
                             <x-analytics.retention-chart :points="$video['points']" :duration="$video['duration']"

@@ -105,7 +105,8 @@ it('shows the teacher the analytics of their course', function () {
         ->assertOk()
         ->assertSee('Débuter en Python')
         ->assertSee('Décrochage de la vidéo « Les fonctions »')
-        ->assertSee('25 % des spectateurs atteignent les 10 dernières secondes')
+        ->assertSee('25 % des spectateurs atteignent 0:10, la dernière partie de la vidéo')
+        ->assertSee('sur les 180 derniers jours')
         ->assertSee('Taux d’échec par test');
 });
 

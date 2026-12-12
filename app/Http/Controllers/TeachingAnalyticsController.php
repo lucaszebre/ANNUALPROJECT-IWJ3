@@ -23,7 +23,7 @@ class TeachingAnalyticsController extends Controller
             ->unless(Gate::allows('administer'), fn ($q) => $q->where('owner_id', auth()->id()))
             ->withCount('students')
             ->orderBy('title')
-            ->get(['id', 'title', 'owner_id', 'organization_id']);
+            ->get();
 
         $course = null;
 
@@ -36,7 +36,7 @@ class TeachingAnalyticsController extends Controller
             Gate::authorize('update', $course);
         } elseif ($courses->isNotEmpty()) {
             // By default the course with the most students: the one with something to show.
-            $course = Course::query()->findOrFail($courses->sortByDesc('students_count')->first()->id);
+            $course = $courses->sortByDesc('students_count')->first();
         }
 
         $analytics = $course ? new CourseAnalytics($course) : null;
