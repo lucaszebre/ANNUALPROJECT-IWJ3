@@ -39,6 +39,7 @@
                             <p class="text-sm text-muted">Publié le {{ $course->published_at?->isoFormat('LL') }}. Visible dans le catalogue.</p>
                             <x-slot:actions>
                                 <x-button variant="secondary" :href="route('courses.show', $course)">Voir la page</x-button>
+                                <x-button variant="secondary" :href="route('teaching.analytics', ['course' => $course])">Statistiques</x-button>
                                 <form method="POST" action="{{ route('courses.unpublish', $course) }}">
                                     @csrf @method('DELETE')
                                     <x-button variant="ghost">Repasser en brouillon</x-button>

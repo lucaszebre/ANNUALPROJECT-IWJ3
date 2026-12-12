@@ -23,23 +23,29 @@ class LessonPageController extends Controller
         $course = $lesson->course;
         abort_if($course === null, 404);
 
+        /** @var User $user */
+        $user = $request->user();
+        $progress = CourseProgress::shared($course, $user);
+        $isEnrolledStudent = $this->isEnrolledStudent($user, $course);
+
+        // Before the policy: LessonPolicy also denies a locked lesson (403), but an enrolled
+        // student is better served by the course programme, which shows what to finish first.
+        // Nothing leaks: courses.show authorises on its own.
+        if ($isEnrolledStudent && ! $progress->isUnlocked($lesson)) {
+            return redirect()->to(route('courses.show', $course).'#programme');
+        }
+
         Gate::authorize('view', $lesson);
 
         $lesson->load(['course.lessons.video', 'video', 'exercise', 'quiz']);
         $course = $lesson->course;
         $lessons = $course->lessons;
-        /** @var User $user */
-        $user = $request->user();
-        $progress = new CourseProgress($course, $user);
-        $isEnrolledStudent = $this->isEnrolledStudent($user, $course);
-
-        if ($isEnrolledStudent && ! $progress->isUnlocked($lesson)) {
-            return redirect()->to(route('courses.show', $course).'#programme');
-        }
 
         $completedIds = $lessons
             ->filter(fn (Lesson $item) => $progress->isCompleted($item))
             ->modelKeys();
+        // Only enrolled students and the course's teachers get here (CoursePolicy::view): a
+        // student who is not enrolled opens no lesson at all. Teachers see every lesson.
         $lockedLessonIds = $isEnrolledStudent
             ? $lessons->filter(fn (Lesson $item) => ! $progress->isUnlocked($item))->modelKeys()
             : [];
