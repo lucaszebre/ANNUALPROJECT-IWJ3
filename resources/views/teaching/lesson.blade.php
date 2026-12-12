@@ -74,6 +74,213 @@
                         <x-alert type="error" x-show="error" x-cloak><span x-text="error"></span></x-alert>
                     </div>
                 </x-card>
+                
+                {{-- Quiz: create once, preserving attempt history --}}
+                <x-card title="Quiz">
+                    @if ($lesson->quiz)
+                        <div class="flex flex-col gap-3">
+                            <p class="text-sm text-success font-semibold">✓ Un quiz existe déjà pour cette leçon.</p>
+                            <p class="text-sm text-muted">
+                                Seuil de réussite : {{ $lesson->quiz->pass_threshold_percent }} %
+                            </p>
+                            <p class="text-sm text-muted">
+                                {{ $lesson->quiz->questions->count() }} question(s)
+                            </p>
+                            <p class="text-xs text-muted">
+                                La modification du quiz sera ajoutée dans une prochaine étape afin de préserver l'historique des tentatives.
+                            </p>
+                        </div>
+                    @else
+                        <form
+                            method="POST"
+                            action="{{ route('lessons.quiz.store', $lesson) }}"
+                            class="flex flex-col gap-5"
+                            x-data="{
+                                questions: @js(old('questions', [])),
+                                addQuestion() {
+                                    this.questions.push({
+                                        prompt: '',
+                                        multiple: false,
+                                        choices: [
+                                            { label: '', is_correct: false },
+                                            { label: '', is_correct: false }
+                                        ]
+                                    });
+                                },
+                                addChoice(questionIndex) {
+                                    this.questions[questionIndex].choices.push({
+                                        label: '',
+                                        is_correct: false
+                                    });
+                                },
+                                removeQuestion(questionIndex) {
+                                    this.questions.splice(questionIndex, 1);
+                                },
+                                removeChoice(questionIndex, choiceIndex) {
+                                    if (this.questions[questionIndex].choices.length > 2) {
+                                        this.questions[questionIndex].choices.splice(choiceIndex, 1);
+                                    }
+                                }
+                            }"
+                            x-init="
+                                if (questions.length === 0) addQuestion();
+                                questions.forEach(question => {
+                                    question.multiple = question.multiple == 1 || question.multiple === true;
+                                    question.choices ??= [];
+                                    question.choices.forEach(choice => {
+                                        choice.is_correct = choice.is_correct == 1 || choice.is_correct === true;
+                                    });
+                                    while (question.choices.length < 2) {
+                                        question.choices.push({ label: '', is_correct: false });
+                                    }
+                                });
+                            "
+                        >
+                            @csrf
+
+                            <div>
+                                <label for="pass_threshold_percent" class="mb-1 block text-sm font-semibold text-ink">
+                                    Seuil de réussite (%)
+                                </label>
+                                <input
+                                    id="pass_threshold_percent"
+                                    type="number"
+                                    name="pass_threshold_percent"
+                                    min="1"
+                                    max="100"
+                                    required
+                                    value="{{ old('pass_threshold_percent', 70) }}"
+                                    class="w-full rounded-field border border-line bg-white px-3 py-2 text-sm text-ink"
+                                >
+                                @error('pass_threshold_percent')
+                                    <p class="mt-1 text-sm text-danger">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <template x-for="(question, questionIndex) in questions" :key="questionIndex">
+                                <div class="flex flex-col gap-4 rounded-card border border-line p-4">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h3 class="font-semibold text-ink">
+                                            Question <span x-text="questionIndex + 1"></span>
+                                        </h3>
+                                        <button
+                                            type="button"
+                                            class="text-sm text-danger hover:underline"
+                                            x-on:click="removeQuestion(questionIndex)"
+                                            x-show="questions.length > 1"
+                                        >
+                                            Supprimer
+                                        </button>
+                                    </div>
+
+                                    <div>
+                                        <label class="mb-1 block text-sm font-semibold text-ink">
+                                            Énoncé
+                                        </label>
+                                        <textarea
+                                            required
+                                            maxlength="2000"
+                                            rows="3"
+                                            x-bind:name="'questions[' + questionIndex + '][prompt]'"
+                                            x-model="question.prompt"
+                                            class="w-full rounded-field border border-line bg-white px-3 py-2 text-sm text-ink"
+                                            placeholder="Saisissez votre question..."
+                                        ></textarea>
+                                    </div>
+
+                                    <div class="flex items-center gap-2">
+                                        <input
+                                            type="hidden"
+                                            x-bind:name="'questions[' + questionIndex + '][multiple]'"
+                                            value="0"
+                                        >
+                                        <input
+                                            type="checkbox"
+                                            value="1"
+                                            x-model="question.multiple"
+                                            x-bind:name="'questions[' + questionIndex + '][multiple]'"
+                                            class="rounded border-line"
+                                        >
+                                        <span class="text-sm text-ink">Plusieurs bonnes réponses possibles</span>
+                                    </div>
+
+                                    <div class="flex flex-col gap-3">
+                                        <p class="text-sm font-semibold text-ink">
+                                            Réponses — cochez les bonnes réponses
+                                        </p>
+
+                                        <template x-for="(choice, choiceIndex) in question.choices" :key="choiceIndex">
+                                            <div class="flex items-center gap-2">
+                                                <input
+                                                    type="hidden"
+                                                    x-bind:name="'questions[' + questionIndex + '][choices][' + choiceIndex + '][is_correct]'"
+                                                    value="0"
+                                                >
+                                                <input
+                                                    type="checkbox"
+                                                    value="1"
+                                                    x-model="choice.is_correct"
+                                                    x-bind:name="'questions[' + questionIndex + '][choices][' + choiceIndex + '][is_correct]'"
+                                                    class="rounded border-line"
+                                                    x-bind:aria-label="'Bonne réponse ' + (choiceIndex + 1)"
+                                                >
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    maxlength="255"
+                                                    x-model="choice.label"
+                                                    x-bind:name="'questions[' + questionIndex + '][choices][' + choiceIndex + '][label]'"
+                                                    class="min-w-0 flex-1 rounded-field border border-line bg-white px-3 py-2 text-sm text-ink"
+                                                    x-bind:placeholder="'Réponse ' + (choiceIndex + 1)"
+                                                >
+                                                <button
+                                                    type="button"
+                                                    class="text-sm text-danger"
+                                                    x-on:click="removeChoice(questionIndex, choiceIndex)"
+                                                    x-show="question.choices.length > 2"
+                                                    aria-label="Supprimer cette réponse"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        </template>
+
+                                        <button
+                                            type="button"
+                                            class="self-start text-sm font-semibold text-primary hover:underline"
+                                            x-on:click="addChoice(questionIndex)"
+                                        >
+                                            + Ajouter une réponse
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <button
+                                type="button"
+                                class="rounded-button border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas"
+                                x-on:click="addQuestion()"
+                            >
+                                + Ajouter une question
+                            </button>
+
+                            @if ($errors->any())
+                                <div class="rounded-field border border-danger/30 bg-canvas p-3">
+                                    <p class="text-sm font-semibold text-danger">
+                                        Vérifiez les informations du quiz :
+                                    </p>
+                                    <ul class="mt-2 list-disc pl-5 text-sm text-danger">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+
+                            <x-button type="submit">Créer le quiz</x-button>
+                        </form>
+                    @endif
+                </x-card>
 
                 <x-card title="Zone de danger">
                     @error('lesson') <x-alert type="error">{{ $message }}</x-alert> @enderror

@@ -13,6 +13,7 @@ use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
 use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\QuizController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
@@ -48,6 +49,14 @@ Route::middleware('auth')->group(function (): void {
             ->name('lessons.video.upload-url');
         Route::post('/lessons/{lesson}/video', [LessonVideoUploadController::class, 'store'])
             ->name('lessons.video.store');
+
+        Route::post('/lessons/{lesson}/quiz', [QuizController::class, 'store'])
+            ->whereUuid('lesson')
+            ->name('lessons.quiz.store');
+
+        Route::post('/lessons/{lesson}/quiz/submit', [QuizController::class, 'submit'])
+            ->whereUuid('lesson')
+            ->name('lessons.quiz.submit');
 
         Route::get('/videos/{video}/hls/master.m3u8', [VideoPlaylistController::class, 'master'])
             ->name('videos.hls.master');

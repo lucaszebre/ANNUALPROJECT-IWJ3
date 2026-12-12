@@ -25,13 +25,42 @@ class LessonPageController extends Controller
 
         Gate::authorize('view', $lesson);
 
-        $lesson->load(['course.lessons.video', 'video', 'exercise', 'quiz']);
+        $lesson->load([
+            'course.lessons.video',
+            'video',
+            'exercise',
+            'quiz.questions.choices',
+        ]);
         $course = $lesson->course;
         $lessons = $course->lessons;
         /** @var User $user */
         $user = $request->user();
         $progress = new CourseProgress($course, $user);
         $isEnrolledStudent = $this->isEnrolledStudent($user, $course);
+        $isCourseOwner = $user->roleIn($course->organization_id) === MemberRole::Teacher
+            && $course->owner_id === $user->getKey();
+
+        $canTakeQuiz = $isEnrolledStudent || $isCourseOwner;
+        $canTrackProgress = $isEnrolledStudent || $isCourseOwner;
+        $quizAttempt = null;
+
+        if ($canTakeQuiz && $lesson->quiz !== null) {
+            // Récupérer les tentatives de l'utilisateur connecté,
+            // qu'il soit étudiant ou professeur propriétaire.
+            $quizAttempt = $lesson->quiz->attempts()
+                ->where('user_id', $user->getKey())
+                ->where('passed', true)
+                ->latest()
+                ->first();
+
+            // En l'absence de réussite, récupérer son dernier essai.
+            if ($quizAttempt === null) {
+                $quizAttempt = $lesson->quiz->attempts()
+                    ->where('user_id', $user->getKey())
+                    ->latest()
+                    ->first();
+            }
+        }
 
         if ($isEnrolledStudent && ! $progress->isUnlocked($lesson)) {
             return redirect()->to(route('courses.show', $course).'#programme');
@@ -54,8 +83,11 @@ class LessonPageController extends Controller
             'completedIds' => $completedIds,
             'lockedLessonIds' => $lockedLessonIds,
             'isEnrolledStudent' => $isEnrolledStudent,
+            'canTakeQuiz' => $canTakeQuiz,
+            'canTrackProgress' => $canTrackProgress,
+            'quizAttempt' => $quizAttempt,
             'isManualCompletion' => $lesson->exercise === null && $lesson->quiz === null,
-            'completionSource' => $isEnrolledStudent
+            'completionSource' => $canTrackProgress
                 ? $user->completedLessons()->whereKey($lesson->id)->value('lesson_completions.source')
                 : null,
             'previousLesson' => $index > 0 ? $lessons[$index - 1] : null,

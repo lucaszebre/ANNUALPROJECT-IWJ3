@@ -55,7 +55,11 @@ class TeachingController extends Controller
     {
         Gate::authorize('update', $lesson);
 
-        $lesson->load(['course', 'video']);
+        $lesson->load([
+            'course',
+            'video',
+            'quiz.questions.choices',
+        ]);
 
         return view('teaching.lesson', ['lesson' => $lesson]);
     }

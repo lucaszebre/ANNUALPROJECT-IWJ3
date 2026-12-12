@@ -17,9 +17,9 @@ class QuizChoice extends Model
     /** @use HasFactory<QuizChoiceFactory> */
     use HasFactory, HasUuids;
 
-    public function question(): BelongsTo
+    public function quizQuestion(): BelongsTo
     {
-        return $this->belongsTo(QuizQuestion::class, 'quiz_question_id');
+        return $this->belongsTo(QuizQuestion::class);
     }
 
     protected function casts(): array

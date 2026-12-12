@@ -21,9 +21,7 @@ class LessonCompletions
     }
 
     /**
-     * Records that a student completed a lesson. Only students enrolled in the course get a
-     * completion (a teacher trying their own exercise does not), and completing it again keeps
-     * the first completion and its source.
+     * Records a completion only for a user enrolled in the course.
      */
     public static function record(string $userId, Lesson $lesson, CompletionSource $source): void
     {
@@ -46,8 +44,7 @@ class LessonCompletions
     }
 
     /**
-     * Removes a manual completion. A completion earned by passing an exercise or a quiz stays:
-     * the student did pass it.
+     * Removes a manual completion. A completion earned by passing an exercise or a quiz stays.
      */
     public static function undo(string $userId, Lesson $lesson): void
     {

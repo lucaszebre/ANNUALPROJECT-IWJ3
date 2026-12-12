@@ -61,11 +61,108 @@
                     @endif
                 </section>
 
+
+                @if ($canTakeQuiz && $lesson->quiz)
+                    <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <p class="text-2xs font-semibold uppercase tracking-wide text-primary">Évaluation</p>
+                                <h2 class="mt-1 text-title-sm">Quiz de la leçon</h2>
+                                <p class="mt-2 text-sm text-muted">
+                                    {{ $lesson->quiz->questions->count() }} question(s) ·
+                                    Réussite à partir de {{ $lesson->quiz->pass_threshold_percent }} %
+                                </p>
+                            </div>
+                        </div>
+
+                        @if ($quizAttempt)
+                            <div class="mt-5 rounded-tile p-4 {{ $quizAttempt->passed ? 'bg-soft text-primary' : 'bg-canvas text-ink' }}" role="status">
+                                <p class="font-semibold">
+                                    {{ $quizAttempt->passed ? 'Félicitations, quiz réussi !' : 'Quiz non réussi.' }}
+                                </p>
+
+                                <p class="mt-1 text-sm">
+                                    Votre score : {{ $quizAttempt->score_percent }} %
+                                </p>
+
+                                @if ($quizAttempt->passed)
+                                    @if ($isEnrolledStudent)
+                                        <p class="mt-1 text-sm">
+                                            Cette leçon est maintenant terminée. Vous avez validé ce quiz.
+                                        </p>
+                                    @else
+                                        <p class="mt-1 text-sm">
+                                            Quiz réussi en mode test. Votre essai ne modifie pas la progression des étudiants.
+                                        </p>
+                                    @endif
+                                @else
+                                    <p class="mt-1 text-sm">
+                                        Vous pouvez réessayer pour obtenir le score nécessaire.
+                                    </p>
+                                @endif
+                            </div>
+                        @endif
+
+                        @if ($lesson->quiz->questions->isNotEmpty())
+                            @if (! ($quizAttempt?->passed ?? false))
+                                <form method="POST" action="{{ route('lessons.quiz.submit', $lesson) }}" class="mt-6 space-y-6">
+                                    @csrf
+
+                                    @foreach ($lesson->quiz->questions->sortBy('position') as $question)
+                                        <fieldset class="rounded-tile border border-line p-4">
+                                            <legend class="px-1 font-semibold text-ink">
+                                                {{ $loop->iteration }}. {{ $question->prompt }}
+                                            </legend>
+
+                                            <p class="mb-3 mt-2 text-xs text-muted">
+                                                {{ $question->multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse possible' }}
+                                            </p>
+
+                                            <div class="space-y-3">
+                                                @foreach ($question->choices as $choice)
+                                                    <label class="flex cursor-pointer items-start gap-3 rounded-tile p-2 text-sm text-ink hover:bg-canvas">
+                                                        <input
+                                                            type="{{ $question->multiple ? 'checkbox' : 'radio' }}"
+                                                            name="answers[{{ $question->id }}][]"
+                                                            value="{{ $choice->id }}"
+                                                            @if (! $question->multiple) required @endif
+                                                            class="mt-0.5 border-line text-primary focus:ring-primary"
+                                                        >
+                                                        <span>{{ $choice->label }}</span>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </fieldset>
+                                    @endforeach
+
+                                    @if ($errors->any())
+                                        <div class="rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+                                            <p class="font-semibold">Impossible de soumettre le quiz :</p>
+                                            <ul class="mt-2 list-inside list-disc">
+                                                @foreach ($errors->all() as $error)
+                                                    <li>{{ $error }}</li>
+                                                @endforeach
+                                            </ul>
+                                        </div>
+                                    @endif
+
+                                    <x-button type="submit" class="w-full">
+                                        Soumettre mes réponses
+                                    </x-button>
+                                </form>
+                            @endif
+                        @else
+                            <p class="mt-5 text-sm text-muted">Ce quiz ne contient aucune question pour le moment.</p>
+                        @endif
+                    </section>
+                @endif
+
                 @livewire('lessons.lesson-comments', ['lesson' => $lesson])
 
                 @can('moderateLesson', [\App\Models\Comment::class, $lesson])
                     @livewire('lessons.comment-moderation', ['lesson' => $lesson])
                 @endcan
+
 
                 <div class="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previousLesson)
@@ -116,7 +213,7 @@
                     @endforeach
                 </ol>
 
-                @if ($isEnrolledStudent)
+                @if ($canTrackProgress)
                     @if ($completionSource !== null)
                         <p class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary" role="status"><span aria-hidden="true">✓</span> Leçon terminée</p>
                         @if ($completionSource === \App\Enums\CompletionSource::Manual->value)
@@ -126,7 +223,7 @@
                                 <x-button type="submit" variant="ghost" size="sm" class="w-full">Marquer comme non terminée</x-button>
                             </form>
                         @endif
-                    @elseif ($isManualCompletion)
+                    @elseif ($isEnrolledStudent && $isManualCompletion)
                         <form method="POST" action="{{ route('lessons.complete', $lesson) }}" class="mt-5">
                             @csrf
                             <x-button type="submit" class="w-full">Marquer comme terminée</x-button>
