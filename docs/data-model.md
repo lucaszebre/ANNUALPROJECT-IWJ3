@@ -29,6 +29,7 @@ erDiagram
     LESSON |o--o| QUIZ : "may have"
     LESSON }o--o{ LESSON : "requires (prerequisite)"
     VIDEO ||--o{ TRANSCRIPT_SEGMENT : "is transcribed into"
+    VIDEO ||--o{ VIDEO_TRANSCRIPTION_CHUNK : "is processed as"
     LESSON ||--o{ COMMENT : "is discussed in"
     COMMENT |o--o{ COMMENT : "is answered by"
     EXERCISE ||--|{ EXERCISE_TEST : "is graded by"
@@ -49,7 +50,7 @@ A draft course can be empty, but a course needs at least one lesson to be **publ
 Every table with a model we query directly has an `organization_id` column, so the global scope of [decision 4.1](#41-organisations-one-database-shared-by-all-organisations) can filter it:
 
 - **With `organization_id`:** `categories`, `courses`, `lessons`, `videos`, `transcript_segments`, `comments`, `comment_reports`, `exercises`, `submissions`, `quizzes`, `quiz_attempts`, `playback_events`.
-- **Without it:** child rows only read through their parent (`exercise_tests`, `submission_results`, `quiz_questions`, `quiz_choices`, `quiz_attempt_choice`), and tables only reached from a scoped model (`lesson_prerequisites`, `enrollments`, `lesson_completions`, `video_retention_stats`).
+- **Without it:** child rows only read through their parent (`exercise_tests`, `submission_results`, `quiz_questions`, `quiz_choices`, `quiz_attempt_choice`, `video_transcription_chunks`), and tables only reached from a scoped model (`lesson_prerequisites`, `enrollments`, `lesson_completions`, `video_retention_stats`).
 
 ### 3.1 Organisations and users
 
@@ -145,6 +146,15 @@ erDiagram
         string language "fr | en, for Whisper"
         string transcript_status "pending | processing | ready | failed"
         timestamp ready_at
+    }
+    video_transcription_chunks {
+        bigint id PK
+        uuid video_id FK
+        int chunk_index "unique with video_id"
+        int start_ms
+        string storage_path "temporary WAV in S3"
+        json segments "staged until every chunk is ready"
+        string status "TranscriptChunkStatus: pending | ready"
     }
     transcript_segments {
         bigint id PK
@@ -489,7 +499,8 @@ We use Laravel's **database queue driver**: one `jobs` table in PostgreSQL, no R
 | Job class | Queue | Connection | Updates |
 |---|---|---|---|
 | `TranscodeVideo` (ffmpeg → HLS) | `transcoding` | `database_long` | `videos.status`, then dispatches `TranscribeVideo` |
-| `TranscribeVideo` (Whisper) | `transcription` | `database_long` | `videos.transcript_status`, `transcript_segments` |
+| `TranscribeVideo` (Whisper preparation) | `transcription` | `database_long` | `videos.transcript_status`, `video_transcription_chunks` |
+| `TranscribeVideoChunk` (Whisper) | `transcription` | `database_long` | stages chunk segments, then finalizes `transcript_segments` and WebVTT |
 | `RunSubmission` (Docker sandbox) | `sandbox` | `database` | `submissions.status`, `submission_results` |
 | `AggregateVideoRetention` (scheduled) | `default` | `database` | `video_retention_stats` |
 
