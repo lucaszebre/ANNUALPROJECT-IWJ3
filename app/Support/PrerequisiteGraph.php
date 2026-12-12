@@ -76,6 +76,41 @@ final class PrerequisiteGraph
     }
 
     /**
+     * The lessons that require this one, directly or through other lessons. None of them can
+     * become one of its prerequisites (that would close a cycle): the lesson editor greys them out.
+     *
+     * @return list<string>
+     */
+    public function dependentsOf(Lesson $lesson): array
+    {
+        /** @var array<string, list<string>> $requiredBy prerequisite id => ids of the lessons requiring it */
+        $requiredBy = [];
+
+        $rows = DB::table('lesson_prerequisites')
+            ->join('lessons', 'lessons.id', '=', 'lesson_prerequisites.lesson_id')
+            ->where('lessons.course_id', $lesson->course_id)
+            ->get(['lesson_prerequisites.lesson_id', 'lesson_prerequisites.prerequisite_id']);
+
+        foreach ($rows as $row) {
+            $requiredBy[$row->prerequisite_id][] = $row->lesson_id;
+        }
+
+        $found = [];
+        $queue = [$lesson->id];
+
+        while ($queue !== []) {
+            foreach ($requiredBy[array_shift($queue)] ?? [] as $dependent) {
+                if (! isset($found[$dependent]) && $dependent !== $lesson->id) {
+                    $found[$dependent] = true;
+                    $queue[] = $dependent;
+                }
+            }
+        }
+
+        return array_keys($found);
+    }
+
+    /**
      * Two teachers could otherwise each save half of a cycle (A → B and B → A) at the same time,
      * both checks passing: every change to a course's graph waits for this lock, until the end of
      * the transaction.
