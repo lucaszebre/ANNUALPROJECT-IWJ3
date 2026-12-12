@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\SubmissionStatus;
 use App\Models\Submission;
 use Illuminate\Console\Command;
 
@@ -20,10 +19,7 @@ class ExpireStaleSubmissions extends Command
     public function handle(): int
     {
         // Every organisation: the scheduler has no current organisation.
-        $expired = Submission::query()
-            ->withoutGlobalScopes()
-            ->stale()
-            ->update(['status' => SubmissionStatus::Error, 'finished_at' => now()]);
+        $expired = Submission::giveUp(Submission::query()->withoutGlobalScopes()->stale());
 
         if ($expired > 0) {
             $this->warn("{$expired} submission(s) given up: is the queue-sandbox worker running?");

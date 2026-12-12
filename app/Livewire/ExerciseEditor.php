@@ -67,15 +67,6 @@ class ExerciseEditor extends Component
             }],
         ]);
 
-        // A few runs a minute per student: the "one run at a time" rule alone would let one
-        // student resubmit as soon as each run ends and use up the organisation's quota.
-        $rateKey = 'code-runs:'.Auth::id();
-        if (RateLimiter::tooManyAttempts($rateKey, (int) config('sandbox.runs_per_minute'))) {
-            throw ValidationException::withMessages(['code' => __('Too many runs. Try again in :seconds s.', [
-                'seconds' => RateLimiter::availableIn($rateKey),
-            ])]);
-        }
-
         /** @var Organization $organization */
         $organization = $this->exercise->organization;
 
@@ -96,6 +87,16 @@ class ExerciseEditor extends Component
                 throw ValidationException::withMessages(['code' => __('Wait for the previous run to finish.')]);
             }
 
+            // A few runs a minute per student: the "one run at a time" rule alone would let one
+            // student resubmit as soon as each run ends and use up the organisation's quota.
+            // Checked under the organisation lock, so two submits at once cannot both pass.
+            $rateKey = 'code-runs:'.Auth::id();
+            if (RateLimiter::tooManyAttempts($rateKey, (int) config('sandbox.runs_per_minute'))) {
+                throw ValidationException::withMessages(['code' => __('Too many runs. Try again in :seconds s.', [
+                    'seconds' => RateLimiter::availableIn($rateKey),
+                ])]);
+            }
+
             if ($quota->isExhausted($organization)) {
                 throw ValidationException::withMessages(['code' => __('Your organisation has used all its code runs for this month.')]);
             }
@@ -110,11 +111,10 @@ class ExerciseEditor extends Component
 
             // Queued once the transaction commits (after_commit), so the worker finds the row.
             RunSubmission::dispatch($submission);
+            RateLimiter::hit($rateKey, 60);
 
             return $submission;
         });
-
-        RateLimiter::hit($rateKey, 60);
 
         $this->submissionId = $submission->id;
         unset($this->current, $this->history);

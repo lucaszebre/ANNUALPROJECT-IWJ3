@@ -338,7 +338,7 @@ describe('the prerequisites form', function () {
             ->followingRedirects()
             ->put(route('lessons.prerequisites.update', $this->d), ['prerequisite_ids' => ['not-a-uuid']])
             ->assertOk()
-            ->assertSee('role="alert"', false);
+            ->assertSee('Le champ prérequis est invalide.');
     });
 
     it('tells the teacher to add lessons when the course has only this one', function () {

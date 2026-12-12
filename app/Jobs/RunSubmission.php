@@ -6,10 +6,10 @@ use App\Enums\JobQueue;
 use App\Enums\SubmissionStatus;
 use App\Jobs\Middleware\InOrganization;
 use App\Models\Submission;
-use App\Models\SubmissionResult;
 use App\Sandbox\SandboxRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -61,12 +61,24 @@ class RunSubmission implements ShouldQueue
         $exercise = $submission->exercise;
         $tests = $exercise->tests;
 
+        // Claim the run: only one worker grades it, and never one that submissions:expire-stale
+        // gave up in the meantime (the student may have submitted again since).
+        $claimed = Submission::withoutGlobalScopes()
+            ->whereKey($submission->getKey())
+            ->where('status', SubmissionStatus::Queued)
+            ->update([
+                'status' => SubmissionStatus::Running,
+                'started_at' => now(),
+                'tests_passed' => 0,
+                'tests_total' => $tests->count(),
+            ]);
+
+        if ($claimed === 0) {
+            return;
+        }
+
+        $submission->refresh();
         $submission->results()->delete();
-        $submission->update([
-            'status' => SubmissionStatus::Running,
-            'tests_passed' => 0,
-            'tests_total' => $tests->count(),
-        ]);
 
         $passed = 0;
         $started = hrtime(true);
@@ -103,11 +115,23 @@ class RunSubmission implements ShouldQueue
             $passed += (int) $ok;
         }
 
-        $submission->update([
-            'status' => $tests->isNotEmpty() && $passed === $tests->count() ? SubmissionStatus::Passed : SubmissionStatus::Failed,
-            'tests_passed' => $passed,
-            'finished_at' => now(),
-        ]);
+        // Only if still ours: a run given up while it was being graded stays an error. Through the
+        // model, so the saved hook validates the lesson on a pass (LessonCompletions::record).
+        DB::transaction(function () use ($submission, $tests, $passed): void {
+            $current = Submission::withoutGlobalScopes()->whereKey($submission->getKey())->lockForUpdate()->first();
+
+            if ($current?->status !== SubmissionStatus::Running) {
+                $submission->results()->delete();
+
+                return;
+            }
+
+            $current->update([
+                'status' => $tests->isNotEmpty() && $passed === $tests->count() ? SubmissionStatus::Passed : SubmissionStatus::Failed,
+                'tests_passed' => $passed,
+                'finished_at' => now(),
+            ]);
+        });
     }
 
     /**
@@ -115,16 +139,9 @@ class RunSubmission implements ShouldQueue
      */
     public function failed(?Throwable $exception): void
     {
-        // A redelivered job must not turn a graded submission into an error.
-        $updated = Submission::whereKey($this->submission->getKey())
-            ->whereNotIn('status', [SubmissionStatus::Passed, SubmissionStatus::Failed])
-            ->update(['status' => SubmissionStatus::Error, 'tests_passed' => 0, 'finished_at' => now()]);
-
-        if ($updated > 0) {
-            // The tests run before the failure would sit under an "error" status: the student
-            // would see a passed test in a run that did not count. Errors show no results.
-            SubmissionResult::where('submission_id', $this->submission->getKey())->delete();
-        }
+        // A redelivered job must not turn a graded submission into an error, and an error never
+        // lists the tests run before the failure (Submission::giveUp).
+        Submission::giveUp(Submission::withoutGlobalScopes()->whereKey($this->submission->getKey()));
 
         // One line per submission makes a broken worker (no docker binary, proxy down) easy to
         // spot in the logs, not only in failed_jobs.

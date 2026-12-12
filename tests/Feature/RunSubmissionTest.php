@@ -164,6 +164,38 @@ it('drops the results of the tests run before Docker failed, and logs the failur
     );
 });
 
+it('does not grade a run another worker already claimed', function () {
+    Process::fake();
+    $submission = sandboxSubmission();
+    $submission->update(['status' => SubmissionStatus::Running, 'started_at' => now()]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Running);
+});
+
+it('leaves a run given up while it was graded as an error, with no results', function () {
+    $submission = sandboxSubmission(tests: 1);
+    // submissions:expire-stale gives the run up while the container is running.
+    Process::fake(function (PendingProcess $process) use ($submission) {
+        if (isDockerRun($process)) {
+            Submission::giveUp(Submission::withoutGlobalScopes()->whereKey($submission->id));
+
+            return Process::result("1\n");
+        }
+
+        return Process::result();
+    });
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($submission->refresh())
+        ->status->toBe(SubmissionStatus::Error)
+        ->started_at->not->toBeNull()
+        ->and($submission->results()->count())->toBe(0);
+});
+
 it('leaves an already graded submission alone', function () {
     Process::fake();
     $submission = sandboxSubmission();

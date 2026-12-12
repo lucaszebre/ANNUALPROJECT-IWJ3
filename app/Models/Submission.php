@@ -15,11 +15,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property SubmissionStatus $status
  */
-#[Fillable(['organization_id', 'exercise_id', 'user_id', 'code', 'status', 'tests_passed', 'tests_total', 'finished_at'])]
+#[Fillable(['organization_id', 'exercise_id', 'user_id', 'code', 'status', 'started_at', 'tests_passed', 'tests_total', 'finished_at'])]
 class Submission extends Model
 {
     /** @use HasFactory<SubmissionFactory> */
@@ -57,33 +58,73 @@ class Submission extends Model
     }
 
     /**
-     * Waiting for a sandbox worker or being graded, and not given up yet: older ones no longer
-     * block the student (config sandbox.stale_after_minutes).
+     * Waiting for a sandbox worker or being graded, and not given up yet: a run nobody finished
+     * in time no longer blocks the student (see stale()).
      */
     #[Scope]
     protected function pending(Builder $query): void
     {
         $query->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
-            ->where('created_at', '>=', now()->subMinutes((int) config('sandbox.stale_after_minutes')));
+            ->whereNot(fn (Builder $query) => self::staleCondition($query));
     }
 
     /**
-     * Still queued or running long after it was sent: no worker picked it up, or it died.
+     * Queued for longer than sandbox.stale_after_minutes (no worker picked it up), or running
+     * for longer than sandbox.stale_running_minutes (the worker died).
      */
     #[Scope]
     protected function stale(Builder $query): void
     {
-        $query->whereIn('status', [SubmissionStatus::Queued, SubmissionStatus::Running])
-            ->where('created_at', '<', now()->subMinutes((int) config('sandbox.stale_after_minutes')));
+        $query->where(fn (Builder $query) => self::staleCondition($query));
     }
 
     /**
-     * Waiting for a sandbox worker or being graded, and not given up yet (see pending()).
+     * Waiting for a sandbox worker or being graded. Purely the status: the page keeps polling a
+     * run that is late until submissions:expire-stale turns it into an error.
      */
     public function isPending(): bool
     {
-        return in_array($this->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true)
-            && $this->created_at?->gte(now()->subMinutes((int) config('sandbox.stale_after_minutes')));
+        return in_array($this->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true);
+    }
+
+    /**
+     * Marks these runs as errors and drops their partial results, so an error never lists a test
+     * run before the failure. Used when the job fails and when a run is given up. A run that was
+     * graded in the meantime is left alone.
+     *
+     * @param  Builder<self>  $submissions
+     * @return int the number of submissions marked
+     */
+    public static function giveUp(Builder $submissions): int
+    {
+        return DB::transaction(function () use ($submissions): int {
+            $ids = (clone $submissions)
+                ->whereNotIn('status', [SubmissionStatus::Passed, SubmissionStatus::Failed, SubmissionStatus::Error])
+                ->lockForUpdate()
+                ->pluck('id');
+
+            if ($ids->isEmpty()) {
+                return 0;
+            }
+
+            SubmissionResult::whereIn('submission_id', $ids)->delete();
+
+            return self::withoutGlobalScopes()->whereKey($ids)->update([
+                'status' => SubmissionStatus::Error,
+                'tests_passed' => 0,
+                'finished_at' => now(),
+            ]);
+        });
+    }
+
+    private static function staleCondition(Builder $query): void
+    {
+        $query->where(fn (Builder $queued) => $queued
+            ->where('status', SubmissionStatus::Queued)
+            ->where('created_at', '<', now()->subMinutes((int) config('sandbox.stale_after_minutes'))))
+            ->orWhere(fn (Builder $running) => $running
+                ->where('status', SubmissionStatus::Running)
+                ->where(DB::raw('coalesce(started_at, created_at)'), '<', now()->subMinutes((int) config('sandbox.stale_running_minutes'))));
     }
 
     protected function casts(): array
@@ -92,6 +133,7 @@ class Submission extends Model
             'status' => SubmissionStatus::class,
             'tests_passed' => 'integer',
             'tests_total' => 'integer',
+            'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
     }

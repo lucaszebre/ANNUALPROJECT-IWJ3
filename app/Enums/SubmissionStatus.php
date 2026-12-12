@@ -16,11 +16,11 @@ enum SubmissionStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Queued => 'En attente',
-            self::Running => 'En cours',
-            self::Passed => 'Réussi',
-            self::Failed => 'Échoué',
-            self::Error => 'Erreur',
+            self::Queued => __('Queued'),
+            self::Running => __('Running'),
+            self::Passed => __('Passed'),
+            self::Failed => __('Failed'),
+            self::Error => __('Error'),
         };
     }
 
