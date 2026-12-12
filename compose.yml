@@ -174,6 +174,39 @@ services:
       - "127.0.0.1:8025:8025" # web UI (SMTP is 1025, internal)
     restart: unless-stopped
 
+  # Grades student code (RunSubmission) in throwaway containers, through docker-proxy.
+  queue-sandbox:
+      <<: *php-service
+      user: www-data
+      command: ["php", "artisan", "queue:work", "--queue=sandbox", "--timeout=85", "--tries=1", "--sleep=1", "--max-time=3600"]
+      environment:
+          <<: *php-env
+          DOCKER_HOST: tcp://docker-proxy:2375
+      networks: [default, sandbox]
+      depends_on:
+          app:
+              condition: service_healthy
+          postgres:
+              condition: service_healthy
+          docker-proxy:
+              condition: service_started
+      restart: unless-stopped
+
+    # Only exposes the container endpoints of the Docker API, and only to queue-sandbox.
+    # Never mount the Docker socket in a PHP container: access to it is root on the host.
+  docker-proxy:
+      image: tecnativa/docker-socket-proxy:3.4
+      environment:
+          CONTAINERS: "1"
+          POST: "1"
+      volumes:
+          - /var/run/docker.sock:/var/run/docker.sock:ro
+      networks: [sandbox]
+      restart: unless-stopped
+networks:
+    sandbox:
+        internal: true # no route to the internet, only queue-sandbox <-> docker-proxy
+
 volumes:
   postgres-data:
   garage-meta:
