@@ -12,6 +12,7 @@ document.addEventListener('alpine:init', () => {
         duration: 0,
         isPlaying: false,
         isMuted: false,
+        captionsEnabled: false,
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -63,7 +64,7 @@ document.addEventListener('alpine:init', () => {
                 this.initialTimecode = Number(requestedTime);
                 const seekToRequestedTime = () => {
                     if (Number.isFinite(video.duration) && video.duration > 0) {
-                        this.seek(this.initialTimecode);
+                        this.seek(this.initialTimecode, false);
                         video.removeEventListener('loadedmetadata', seekToRequestedTime);
                         video.removeEventListener('durationchange', seekToRequestedTime);
                     }
@@ -191,13 +192,64 @@ document.addEventListener('alpine:init', () => {
             this.updateTimeline?.();
         },
 
+        setVolume(value) {
+            const volume = Number(value);
+        
+            if (!Number.isFinite(volume)) {
+                return;
+            }
+        
+            const video = this.$refs.video;
+        
+            video.volume = Math.max(0, Math.min(1, volume));
+            video.muted = volume === 0;
+        
+            this.updateTimeline?.();
+        },
+        
+        setPlaybackRate(value) {
+            const rate = Number(value);
+        
+            if (!Number.isFinite(rate) || rate <= 0) {
+                return;
+            }
+        
+            this.$refs.video.playbackRate = rate;
+        },
+        
+        toggleCaptions() {
+            const tracks = this.$refs.video.textTracks;
+        
+            if (!tracks || tracks.length === 0) {
+                return;
+            }
+        
+            this.captionsEnabled = !this.captionsEnabled;
+        
+            for (const track of tracks) {
+                if (track.kind === 'subtitles' || track.kind === 'captions') {
+                    track.mode = this.captionsEnabled ? 'showing' : 'disabled';
+                }
+            }
+        },
+
         async toggleFullscreen() {
             const player = this.$el;
+            const video = this.$refs.video;
+        
             try {
                 if (document.fullscreenElement) {
                     await document.exitFullscreen();
-                } else if (player.requestFullscreen) {
+                    return;
+                }
+        
+                if (player.requestFullscreen) {
                     await player.requestFullscreen();
+                    return;
+                }
+        
+                if (typeof video.webkitEnterFullscreen === 'function') {
+                    video.webkitEnterFullscreen();
                 }
             } catch (error) {
                 console.error('[Player] Plein écran indisponible', error);
@@ -266,21 +318,24 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        seek(seconds) {
+        seek(seconds, shouldScroll = true) {
             const video = this.$refs.video;
             const requested = Number(seconds);
-
+        
             if (!Number.isFinite(requested) || requested < 0) {
                 return;
             }
-
+        
             video.currentTime = Number.isFinite(video.duration)
                 ? Math.min(requested, video.duration)
                 : requested;
-            this.$el.scrollIntoView({
-                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                block: 'center',
-            });
+        
+            if (shouldScroll) {
+                this.$el.scrollIntoView({
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    block: 'center',
+                });
+            }
         },
 
         destroy() {
