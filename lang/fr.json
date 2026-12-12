@@ -1,4 +1,7 @@
 {
     "Enter your current password to change your email address.": "Saisissez votre mot de passe actuel pour changer d’adresse email.",
-    "The provided password does not match your current password.": "Le mot de passe actuel est incorrect."
+    "The provided password does not match your current password.": "Le mot de passe actuel est incorrect.",
+    "Wait for the previous run to finish.": "Attendez la fin de l’exécution précédente.",
+    "Your organisation has used all its code runs for this month.": "Votre organisation a utilisé toutes ses exécutions de code pour ce mois-ci.",
+    "Your code is too long (:max KB at most).": "Votre code est trop long (:max Ko au maximum)."
 }

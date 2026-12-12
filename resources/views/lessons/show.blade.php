@@ -61,6 +61,10 @@
                     @endif
                 </section>
 
+                @if ($lesson->exercise)
+                    <livewire:exercise-editor :exercise="$lesson->exercise" />
+                @endif
+
                 @livewire('lessons.lesson-comments', ['lesson' => $lesson])
 
                 @can('moderateLesson', [\App\Models\Comment::class, $lesson])
