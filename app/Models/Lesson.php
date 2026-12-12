@@ -54,7 +54,10 @@ class Lesson extends Model
     }
 
     /**
-     * The lessons that must be completed before this one.
+     * The lessons that must be completed before this one. Change them through PrerequisiteGraph,
+     * which refuses a cycle.
+     *
+     * @return BelongsToMany<self, $this>
      */
     public function prerequisites(): BelongsToMany
     {
@@ -63,6 +66,8 @@ class Lesson extends Model
 
     /**
      * The lessons that require this one.
+     *
+     * @return BelongsToMany<self, $this>
      */
     public function dependents(): BelongsToMany
     {

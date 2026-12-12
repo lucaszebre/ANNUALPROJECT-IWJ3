@@ -26,10 +26,10 @@
                                     class="font-mono" x-ref="source" hint="Titres #, listes -, code ```…```. Le HTML brut est retiré." />
                     </div>
                     {{-- Safe: the server sanitises it (Markdown::toSafeHtml). --}}
-                    <div x-show="tab === 'preview'" x-cloak class="prose max-w-none min-h-40 rounded-field border border-line p-4">
+                    <x-prose x-show="tab === 'preview'" x-cloak class="min-h-40 rounded-field border border-line p-4">
                         <p x-show="loading" class="text-muted">Chargement…</p>
                         <div x-show="! loading" x-html="html || '<p class=&quot;text-muted&quot;>Rien à afficher.</p>'"></div>
-                    </div>
+                    </x-prose>
 
                     <div><x-button>Enregistrer</x-button></div>
                 </form>
@@ -278,6 +278,50 @@
                             @endif
 
                             <x-button type="submit">Créer le quiz</x-button>
+                        </form>
+                    @endif
+                </x-card>
+
+                <x-card title="Exercice">
+                    @if ($lesson->exercise)
+                        <p class="text-sm text-muted">{{ trans_choice(':count test|:count tests', $lesson->exercise->tests_count) }} · {{ $lesson->exercise->language->name }}. L’élève valide la leçon en réussissant tous les tests.</p>
+                    @else
+                        <p class="text-sm text-muted">Aucun exercice. Ajoutez-en un : l’élève validera la leçon en réussissant tous ses tests.</p>
+                    @endif
+                    <x-slot:actions>
+                        <x-button variant="secondary" :href="route('lessons.exercise.edit', $lesson)">{{ $lesson->exercise ? 'Modifier l’exercice' : 'Ajouter un exercice' }}</x-button>
+                    </x-slot:actions>
+                </x-card>
+
+                {{-- Prerequisites (#34): the lessons to complete before this one. --}}
+                <x-card title="Prérequis">
+                    @if ($otherLessons->isEmpty())
+                        <p class="text-sm text-muted">Ajoutez d’autres leçons au cours pour choisir celles à terminer avant celle-ci.</p>
+                    @else
+                        @php($checkedIds = old('prerequisite_ids', $prerequisiteIds))
+                        <form method="POST" action="{{ route('lessons.prerequisites.update', $lesson) }}" class="flex flex-col gap-4">
+                            @csrf @method('PUT')
+                            <fieldset class="flex flex-col gap-3">
+                                <legend class="mb-3 text-sm text-muted">Un élève doit terminer les leçons cochées avant d’ouvrir celle-ci.</legend>
+                                @foreach ($otherLessons as $other)
+                                    @php($dependent = in_array($other->id, $dependentIds, true))
+                                    <div>
+                                        <x-checkbox name="prerequisite_ids[]" id="prerequisite-{{ $other->id }}" value="{{ $other->id }}"
+                                                    :label="$other->position.'. '.$other->title"
+                                                    :checked="in_array($other->id, $checkedIds, true)"
+                                                    :disabled="$dependent"
+                                                    :aria-describedby="$dependent ? 'prerequisite-'.$other->id.'-hint' : null"
+                                                    @class(['opacity-60' => $dependent]) />
+                                        @if ($dependent)
+                                            <p id="prerequisite-{{ $other->id }}-hint" class="mt-1 ml-8 text-2xs text-muted">Elle dépend déjà de cette leçon.</p>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </fieldset>
+                            @if ($errors->has('prerequisite_ids') || $errors->has('prerequisite_ids.*'))
+                                <x-alert type="error">{{ $errors->first('prerequisite_ids') ?: $errors->first('prerequisite_ids.*') }}</x-alert>
+                            @endif
+                            <div><x-button>Enregistrer les prérequis</x-button></div>
                         </form>
                     @endif
                 </x-card>

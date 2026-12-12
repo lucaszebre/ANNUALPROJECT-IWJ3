@@ -41,6 +41,8 @@ class LessonCompletions
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        CourseProgress::forgetShared();
     }
 
     /**
@@ -53,5 +55,7 @@ class LessonCompletions
             ->where('lesson_id', $lesson->id)
             ->where('source', CompletionSource::Manual->value)
             ->delete();
+
+        CourseProgress::forgetShared();
     }
 }
