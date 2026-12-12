@@ -1,7 +1,7 @@
 <?php
 
-use App\Enums\VideoLanguage;
 use App\Enums\TranscriptStatus;
+use App\Enums\VideoLanguage;
 use App\Livewire\Lessons\TranscriptSearch;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -52,7 +52,7 @@ beforeEach(function () {
         ->create([
             'language' => VideoLanguage::French,
             'transcript_status' => TranscriptStatus::Ready,
-            ]);
+        ]);
 });
 
 it('displays matching transcript segments for the lesson', function () {

@@ -141,7 +141,6 @@ it('only searches transcripts from the current organisation', function () {
         ->and($results)->not->toContain($secondSegment->id);
 });
 
-
 it('only shows videos whose transcoding is finished', function () {
     $ready = Video::factory()->ready()->create();
     Video::factory()->create();
