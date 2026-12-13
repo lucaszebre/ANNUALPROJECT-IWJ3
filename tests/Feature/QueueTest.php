@@ -39,7 +39,9 @@ it('retries a failing job, then stores it in failed_jobs and marks its video as 
     $video = Video::factory()->create(['status' => VideoStatus::Processing]);
 
     FailingVideoJob::dispatch($video);
-    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'default', '--stop-when-empty' => true, '--sleep' => 0]);
+    // The worker runs in the test process and stops after a job once it uses more than --memory
+    // (128 MB by default): the whole suite reaches that, and the retry would never run.
+    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'default', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 1024]);
 
     expect(FailingVideoJob::$attempts)->toBe(2)
         ->and(DB::table('jobs')->count())->toBe(0)
@@ -68,7 +70,7 @@ it('drops the transcoding of a video deleted before the job starts', function ()
     TranscodeVideo::dispatch($video);
     $video->delete();
 
-    Artisan::call('queue:work', ['connection' => 'database_long', '--queue' => 'transcoding', '--stop-when-empty' => true, '--sleep' => 0]);
+    Artisan::call('queue:work', ['connection' => 'database_long', '--queue' => 'transcoding', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 1024]);
 
     expect(DB::table('jobs')->where('queue', 'transcoding')->count())->toBe(0)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
@@ -85,6 +87,7 @@ it('drops the transcription chunk of a video deleted before the job starts', fun
         '--queue' => 'transcription',
         '--stop-when-empty' => true,
         '--sleep' => 0,
+        '--memory' => 1024,
     ]);
 
     expect(DB::table('jobs')->where('queue', 'transcription')->count())->toBe(0)

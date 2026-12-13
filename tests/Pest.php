@@ -9,6 +9,9 @@ putenv('APP_KEY='.$testKey);
 $_ENV['APP_KEY'] = $testKey;
 $_SERVER['APP_KEY'] = $testKey;
 
+// Lets ->todo(issue: 34) link to the GitHub issue in the output.
+pest()->project()->github('lucaszebre/ANNUALPROJECT-IWJ3');
+
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');

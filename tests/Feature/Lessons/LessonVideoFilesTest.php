@@ -43,7 +43,7 @@ function storedVideo(Lesson $lesson): Video
 
 function runDefaultQueue(): void
 {
-    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'default', '--stop-when-empty' => true, '--sleep' => 0]);
+    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'default', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 1024]);
 }
 
 it('deletes the source, the HLS files and the thumbnail of the video with the lesson', function () {
