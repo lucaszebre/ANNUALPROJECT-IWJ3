@@ -107,6 +107,16 @@ it('rejects an HLS playlist renamed to mp4 before running ffmpeg and deletes the
     Queue::assertNotPushed(TranscribeVideo::class);
 });
 
+it('rejects a source when FFprobe does not report a container format', function () {
+    fakeFfmpeg(formatName: '');
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Failed);
+    Storage::disk('s3')->assertMissing($this->video->source_path);
+    Process::assertDidntRun(fn (PendingProcess $process) => $process->command[0] === 'ffmpeg');
+});
+
 it('accepts a WebM container', function () {
     fakeFfmpeg(formatName: 'matroska,webm');
 
@@ -139,7 +149,13 @@ it('decodes the source once and keeps the keyframes of every rendition aligned',
 
     (new TranscodeVideo($this->video))->handle();
 
-    Process::assertRanTimes(fn (PendingProcess $process) => $process->command[0] === 'ffmpeg' && in_array('hls', $process->command), 1);
+    Process::assertRan(fn (PendingProcess $process) => $process->command[0] === 'ffprobe'
+        && in_array('-protocol_whitelist', $process->command, true)
+        && in_array('file', $process->command, true));
+    Process::assertRanTimes(fn (PendingProcess $process) => $process->command[0] === 'ffmpeg'
+        && in_array('hls', $process->command)
+        && in_array('-protocol_whitelist', $process->command, true)
+        && in_array('file', $process->command, true), 1);
     Process::assertRan(fn (PendingProcess $process) => in_array('[0:v]split=2[s0][s1];[s0]scale=-2:360[v0];[s1]scale=-2:720[v1]', $process->command)
         && in_array('expr:gte(t,n_forced*6)', $process->command)
         && $process->timeout === config('videos.ffmpeg_timeout_seconds'));
