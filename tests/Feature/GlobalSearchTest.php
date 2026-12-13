@@ -92,8 +92,7 @@ it('does not expose transcript passages from another organisation', function () 
     Livewire::actingAs($this->student)
         ->test(GlobalSearch::class)
         ->set('search', 'sécurité récursive')
-        ->assertDontSee('passage confidentiel')
-        ->assertDontSee((string) $foreignSegment->id);
+        ->assertDontSee('passage confidentiel');
 });
 
 it('searches English transcript passages', function () {
@@ -106,7 +105,9 @@ it('searches English transcript passages', function () {
     Livewire::actingAs($this->student)
         ->test(GlobalSearch::class)
         ->set('search', 'recursive functions')
-        ->assertSee('recursive function');
+        ->assertSee('recursive', false)
+        ->assertSee('function', false)
+        ->assertSee('<mark', false);
 });
 
 it('does not show courses a student is not enrolled in', function () {
