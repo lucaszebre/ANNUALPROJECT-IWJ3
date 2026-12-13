@@ -62,18 +62,25 @@ document.addEventListener('alpine:init', () => {
             if (video.readyState >= 1) {
                 this.updateTimeline();
             }
-
+            
             const requestedTime = new URLSearchParams(window.location.search).get('t');
 
-            if (requestedTime !== null && Number.isFinite(Number(requestedTime)) && Number(requestedTime) >= 0) {
+            if (requestedTime !== null && /^\d+(\.\d+)?$/.test(requestedTime)) {
+                this.initialTimecode = Number(requestedTime);
+
                 const seekToRequestedTime = () => {
-                    video.currentTime = Number(requestedTime);
+                    if (Number.isFinite(video.duration) && video.duration > 0) {
+                        this.seek(this.initialTimecode, false);
+                        video.removeEventListener('loadedmetadata', seekToRequestedTime);
+                        video.removeEventListener('durationchange', seekToRequestedTime);
+                    }
                 };
+
+                video.addEventListener('loadedmetadata', seekToRequestedTime);
+                video.addEventListener('durationchange', seekToRequestedTime);
 
                 if (video.readyState >= 1) {
                     seekToRequestedTime();
-                } else {
-                    video.addEventListener('loadedmetadata', seekToRequestedTime, { once: true });
                 }
             }
 
@@ -84,7 +91,7 @@ document.addEventListener('alpine:init', () => {
                     return;
                 }
 
-                video.currentTime = startMs / 1000;
+                this.seek(startMs / 1000, false);
                 video.play().catch(() => {});
             };
 

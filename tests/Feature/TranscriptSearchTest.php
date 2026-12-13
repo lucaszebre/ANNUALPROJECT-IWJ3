@@ -111,7 +111,7 @@ it('limits local search terms to 120 characters', function () {
     Livewire::actingAs($this->student)
         ->test(TranscriptSearch::class, ['lesson' => $this->lesson])
         ->set('search', str_repeat('a', 500))
-        ->assertSee('Aucun résultat pour cette recherche.');
+        ->assertSet('search', str_repeat('a', 120));
 });
 
 it('does not expose a transcript to a user who cannot view its lesson', function () {

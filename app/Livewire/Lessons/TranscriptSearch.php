@@ -87,6 +87,7 @@ class TranscriptSearch extends Component
             'segments' => $segments,
             'hasMoreSegments' => $hasMoreSegments,
             'totalSegments' => $totalSegments,
+            'searchLimit' => self::SEARCH_LIMIT,
         ]);
     }
 }

@@ -121,6 +121,80 @@ it('does not show courses a student is not enrolled in', function () {
         ->assertDontSee($privateCourse->title);
 });
 
+it('limits teachers to their own courses while admins can search all courses', function () {
+    $anotherTeacher = User::factory()->create();
+
+    Membership::factory()
+        ->teacher()
+        ->for($this->organization)
+        ->for($anotherTeacher)
+        ->create();
+
+    $ownCourse = Course::factory()
+        ->published()
+        ->for($this->organization)
+        ->create([
+            'owner_id' => $this->teacher->id,
+            'title' => 'Programmation côté enseignant',
+        ]);
+
+    $anotherCourse = Course::factory()
+        ->published()
+        ->for($this->organization)
+        ->create([
+            'owner_id' => $anotherTeacher->id,
+            'title' => 'Programmation avancée autre enseignant',
+        ]);
+
+    // Un enseignant ne doit voir que son propre cours.
+    Livewire::actingAs($this->teacher)
+        ->test(GlobalSearch::class)
+        ->set('search', 'programmation')
+        ->assertSee($ownCourse->title)
+        ->assertDontSee($anotherCourse->title);
+
+    // Un administrateur doit pouvoir voir les cours des autres enseignants.
+    $admin = User::factory()->create();
+
+    Membership::factory()
+        ->admin()
+        ->for($this->organization)
+        ->for($admin)
+        ->create();
+
+    Livewire::actingAs($admin)
+        ->test(GlobalSearch::class)
+        ->set('search', 'programmation')
+        ->assertSee($anotherCourse->title);
+});
+
+it('does not show transcript passages from lessons locked by prerequisites', function () {
+    $lockedLesson = Lesson::factory()
+        ->for($this->course)
+        ->create();
+
+    $lockedLesson->prerequisites()->attach($this->lesson);
+
+    $lockedVideo = Video::factory()
+        ->ready()
+        ->for($lockedLesson)
+        ->create([
+            'language' => VideoLanguage::French,
+            'transcript_status' => TranscriptStatus::Ready,
+        ]);
+
+    TranscriptSegment::factory()
+        ->for($lockedVideo)
+        ->create([
+            'text' => 'Expression confidentielle dans une leçon verrouillée.',
+        ]);
+
+    Livewire::actingAs($this->student)
+        ->test(GlobalSearch::class)
+        ->set('search', 'expression confidentielle')
+        ->assertDontSee('Expression confidentielle');
+});
+
 it('serves the search page to signed-in members of the selected organisation', function () {
     $this->actingAs($this->student)
         ->get(route('search'))

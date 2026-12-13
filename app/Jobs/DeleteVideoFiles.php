@@ -43,10 +43,7 @@ class DeleteVideoFiles implements ShouldQueue
 
     public function handle(): void
     {
-        $disk = Storage::disk('s3');
-
-        // Deleting a folder that does not exist (already deleted, never uploaded) succeeds.
-        if (! $disk->deleteDirectory($this->directory) && $disk->directoryExists($this->directory)) {
+        if (! Storage::disk('s3')->deleteDirectory($this->directory)) {
             throw new RuntimeException("Cannot delete {$this->directory}.");
         }
     }

@@ -16,12 +16,14 @@ use Livewire\Component;
 
 class GlobalSearch extends Component
 {
+    private const MAX_SEARCH_LENGTH = 120;
+
     public string $search = '';
 
     public function mount(): void
     {
         $query = request()->query('q', '');
-        $this->search = is_string($query) ? mb_substr($query, 0, 120) : '';
+        $this->search = is_string($query) ? mb_substr($query, 0, self::MAX_SEARCH_LENGTH) : '';
     }
 
     public function render(): View
@@ -29,7 +31,7 @@ class GlobalSearch extends Component
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
 
-        $term = trim(mb_substr($this->search, 0, 120));
+        $term = trim(mb_substr($this->search, 0, self::MAX_SEARCH_LENGTH));
         $courses = collect();
         $segments = collect();
 
@@ -54,6 +56,10 @@ class GlobalSearch extends Component
                 ->with(['video.lesson.course'])
                 ->search($term)
                 ->whereHas('video.lesson.course', fn (Builder $query) => $this->applyVisibility($query, $user))
+                ->orderByRaw(
+                    'ts_rank(search_vector, websearch_to_tsquery(search_config, ?)) DESC',
+                    [$term],
+                )
                 ->orderBy('video_id')
                 ->orderBy('start_ms')
                 ->limit(30)

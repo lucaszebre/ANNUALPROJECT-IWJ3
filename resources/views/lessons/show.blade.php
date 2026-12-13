@@ -41,7 +41,7 @@
                                 aria-label="Vidéo de la leçon"
                                 data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
 
-                                @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track kind="subtitles"
                                         x-ref="subtitlesTrack"
                                         label="Sous-titres"
@@ -209,6 +209,9 @@
                         </div>
                     @endif
                 </section>
+
+                {{-- Transcript search --}}
+                @livewire('lessons.transcript-search', ['lesson' => $lesson])
 
                 {{-- Lesson content --}}
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
@@ -420,8 +423,6 @@
 
             {{-- Course sidebar --}}
             <div class="min-w-0 space-y-6">
-                @livewire('lessons.transcript-search', ['lesson' => $lesson])
-
                 <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
                     <h2 class="font-display text-lg font-bold">
                         Dans ce cours

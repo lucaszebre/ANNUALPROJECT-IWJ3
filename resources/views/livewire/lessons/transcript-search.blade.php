@@ -6,7 +6,13 @@
         <div class="flex items-center justify-between gap-3">
             <h2 id="transcript-search-heading" class="text-title-sm">Transcription</h2>
             @if ($lesson->video?->transcript_status === \App\Enums\TranscriptStatus::Ready)
-                <span class="shrink-0 text-xs text-muted">{{ filled(trim($search)) ? $segments->count().' résultat(s)' : $totalSegments.' segment(s)' }}</span>
+                <span class="shrink-0 text-xs text-muted">
+                    @if (filled(trim($search)))
+                        {{ $segments->count() >= $searchLimit ? $searchLimit.'+ résultat(s)' : $segments->count().' résultat(s)' }}
+                    @else
+                        {{ $totalSegments }} segment(s)
+                    @endif
+                </span>
             @endif
         </div>
 
