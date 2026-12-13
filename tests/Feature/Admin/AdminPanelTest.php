@@ -8,10 +8,13 @@ use App\Models\Category;
 use App\Models\Comment;
 use App\Models\CommentReport;
 use App\Models\Course;
+use App\Models\Exercise;
 use App\Models\Lesson;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\Submission;
 use App\Models\User;
+use App\Models\Video;
 use App\Support\CurrentOrganization;
 use Livewire\Livewire;
 
@@ -94,6 +97,22 @@ it('shows the organisation figures and quotas', function () {
         ->assertSee('École Démo')
         ->assertSee('Exécutions de code / mois')
         ->assertSee('2 500');
+});
+
+it('shows how much of each quota the organisation has used', function () {
+    $this->organization->update(['video_storage_quota_bytes' => 10 * 1024 ** 3, 'code_runs_quota_monthly' => 2500]);
+    $lesson = Lesson::factory()->for($this->course)->create();
+    Video::factory()->for($lesson)->create(['size_bytes' => (int) (1.5 * 1024 ** 3)]);
+    // Another organisation's video does not count.
+    Video::factory()->create(['size_bytes' => 3 * 1024 ** 3]);
+    $exercise = Exercise::factory()->for($lesson)->create();
+    Submission::factory()->count(3)->for($exercise)->create(['organization_id' => $this->organization->id]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin'))
+        ->assertOk()
+        ->assertSeeInOrder(['Stockage vidéo', '1.5 GB / 10 GB'])
+        ->assertSeeInOrder(['Exécutions de code / mois', '3 / 2 500']);
 });
 
 // --- Users ------------------------------------------------------------------

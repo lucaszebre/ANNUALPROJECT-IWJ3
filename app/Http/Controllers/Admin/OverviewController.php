@@ -9,7 +9,9 @@ use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Support\CodeRunQuota;
 use App\Support\CurrentOrganization;
+use App\Support\VideoStorageQuota;
 use Illuminate\View\View;
 
 /**
@@ -18,7 +20,7 @@ use Illuminate\View\View;
  */
 class OverviewController extends Controller
 {
-    public function __invoke(CurrentOrganization $current): View
+    public function __invoke(CurrentOrganization $current, VideoStorageQuota $videoStorage, CodeRunQuota $codeRuns): View
     {
         // memberships is not scoped (data model 4.1): filter it explicitly.
         $memberships = Membership::query()->where('organization_id', $current->id());
@@ -28,8 +30,12 @@ class OverviewController extends Controller
 
         $courses = Course::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
+        $organization = Organization::findOrFail($current->id());
+
         return view('admin.overview', [
-            'organization' => Organization::findOrFail($current->id()),
+            'organization' => $organization,
+            'videoStorageUsed' => $videoStorage->used($organization),
+            'codeRunsUsed' => $codeRuns->used($organization),
             'members' => collect(MemberRole::cases())
                 ->mapWithKeys(fn (MemberRole $role) => [$role->label() => (int) ($roles[$role->value] ?? 0)]),
             'suspendedCount' => (clone $memberships)->whereNotNull('suspended_at')->count(),

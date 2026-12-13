@@ -7,11 +7,14 @@ use App\Http\Requests\CreateVideoUploadRequest;
 use App\Http\Requests\StoreVideoRequest;
 use App\Jobs\TranscodeVideo;
 use App\Models\Lesson;
+use App\Models\Organization;
 use App\Models\Video;
+use App\Support\VideoStorageQuota;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -19,12 +22,22 @@ use Illuminate\Validation\ValidationException;
  * Video upload in two steps, so the file goes straight from the browser to the S3 storage (Garage):
  * 1. create() returns a signed URL the browser sends the file to with a PUT;
  * 2. store() checks the uploaded file, creates the video and queues the transcoding.
+ * Both steps check the organisation's video storage quota (#40): create() with the size the
+ * browser announces, store() with the real size of the uploaded file.
  */
 class LessonVideoUploadController extends Controller
 {
+    public function __construct(private VideoStorageQuota $quota) {}
+
     public function create(CreateVideoUploadRequest $request, Lesson $lesson): JsonResponse
     {
         abort_if($lesson->video()->exists(), 409, 'This lesson already has a video.');
+
+        $organization = Organization::query()->findOrFail($lesson->organization_id);
+
+        if (! $this->quota->allows($organization, (int) $request->validated('size'))) {
+            throw $this->quotaExceeded($organization);
+        }
 
         $mimeType = $request->validated('mime_type');
         $path = sprintf(
@@ -73,7 +86,16 @@ class LessonVideoUploadController extends Controller
             ]);
         }
 
-        $video = DB::transaction(function () use ($lesson, $path, $size, $request) {
+        $video = DB::transaction(function () use ($lesson, $path, $size, $request): ?Video {
+            // Serialises the uploads of an organisation, so two uploads at once cannot both
+            // fit in the space that is left for one.
+            /** @var Organization $organization */
+            $organization = Organization::query()->whereKey($lesson->organization_id)->lockForUpdate()->firstOrFail();
+
+            if (! $this->quota->allows($organization, $size)) {
+                return null;
+            }
+
             $video = Video::create([
                 'organization_id' => $lesson->organization_id,
                 'lesson_id' => $lesson->id,
@@ -91,6 +113,13 @@ class LessonVideoUploadController extends Controller
 
         $request->session()->forget($this->sessionKey($lesson));
 
+        if ($video === null) {
+            // The file is already on the storage: it must not stay there unaccounted for.
+            $disk->delete($path);
+
+            throw $this->quotaExceeded(Organization::query()->findOrFail($lesson->organization_id));
+        }
+
         return response()->json([
             'id' => $video->id,
             'status' => $video->status,
@@ -106,6 +135,15 @@ class LessonVideoUploadController extends Controller
         return response()->json([
             'status' => $video->status,
             'duration_seconds' => $video->duration_seconds,
+        ]);
+    }
+
+    private function quotaExceeded(Organization $organization): ValidationException
+    {
+        return ValidationException::withMessages([
+            'video' => __('This video does not fit in the video storage of your organisation (:remaining left).', [
+                'remaining' => Number::fileSize($this->quota->remaining($organization), precision: 1),
+            ]),
         ]);
     }
 
