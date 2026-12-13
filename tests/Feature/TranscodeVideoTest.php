@@ -241,8 +241,11 @@ it('fails at once and deletes a source that grew after the upload was accepted',
     // store() accepted 12 bytes; the signed URL was then used again for a larger file.
     Storage::disk('s3')->put($this->video->source_path, str_repeat('x', 5000));
 
-    (new TranscodeVideo($this->video))->handle();
+    $job = (new TranscodeVideo($this->video))->withFakeQueueInteractions();
+    $job->handle();
 
+    // Failed, not released for the second try.
+    $job->assertFailed();
     expect($this->video->fresh()->status)->toBe(VideoStatus::Failed);
     Storage::disk('s3')->assertMissing($this->video->source_path);
     Process::assertNothingRan();
@@ -264,6 +267,16 @@ it('refuses a source over the upload limit when its size was never measured', fu
 it('transcodes a source whose size was never measured when it is within the upload limit', function () {
     fakeFfmpeg();
     $this->video->update(['size_bytes' => 0]);
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Ready);
+});
+
+it('keeps a video accepted before the upload limit was lowered', function () {
+    fakeFfmpeg();
+    // store() measured and accepted 12 bytes; the limit was lowered while the job waited.
+    config(['videos.max_upload_bytes' => 10]);
 
     (new TranscodeVideo($this->video))->handle();
 

@@ -166,7 +166,12 @@ class TranscodeVideo implements ShouldQueue
      */
     private function refuseOversizeSource(): void
     {
-        Storage::disk('s3')->delete($this->video->source_path);
+        // Left on the storage, the file would take space for a video that failed: let the retry
+        // try again rather than fail now.
+        if (! Storage::disk('s3')->delete($this->video->source_path)) {
+            throw new RuntimeException("Cannot delete the oversized source of video {$this->video->id}.");
+        }
+
         $this->video->update(['status' => VideoStatus::Failed]);
 
         $this->fail(new RuntimeException("The source of video {$this->video->id} is larger than the file that was accepted."));
@@ -177,10 +182,12 @@ class TranscodeVideo implements ShouldQueue
      */
     private function acceptedSourceBytes(): int
     {
-        $max = (int) config('videos.max_upload_bytes');
-
-        // 0 (the column default) means the size was never measured.
-        return $this->video->size_bytes > 0 ? min($max, $this->video->size_bytes) : $max;
+        // The size store() measured is the limit, so lowering videos.max_upload_bytes does not
+        // fail videos already accepted. 0 (the column default) means it was never measured:
+        // store() refuses empty files, so only rows older than the measurement have it.
+        return $this->video->size_bytes > 0
+            ? $this->video->size_bytes
+            : (int) config('videos.max_upload_bytes');
     }
 
     /**
