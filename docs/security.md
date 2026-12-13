@@ -64,7 +64,9 @@ The OWASP ZAP baseline scan of production found **no High alert and 4 Medium ale
 
 - Login: 5 attempts per minute per email and IP (`FortifyServiceProvider`). Caddy passes the real client IP to PHP-FPM.
 - Registration: 5 "email already taken" answers per minute per IP (`CreateNewUser`), and 30 attempts of any kind per minute per IP against bulk sign-ups (`ThrottleAuthForms`, limiter in `FortifyServiceProvider`). Only the taken-email error tells whether an account exists, so only it gets the tight limit: a class registering together from one IP is not blocked.
-- Registration still answers "email already taken": a generic answer would need a confirmation email, which waits for email verification (#128). The tight limit above keeps probing for accounts slow.
+- Registration still answers "email already taken". The tight limit above keeps probing for accounts slow.
+- Email verification (#128): new users receive a signed verification link through Laravel Fortify. An account cannot accept an organisation invitation until its email address is verified (`MustVerifyEmail` on `User`, `verified` middleware on `invitations.accept`).
+- Changing an email address resets `email_verified_at` and sends a new verification notification. The new address must be verified before the user can accept an invitation.
 - Password reset links: 5 requests per minute per IP (`ThrottleAuthForms`).
 - Passwords: at least 12 characters with upper case, lower case and a number (`PasswordValidationRules`). Guesses of the current password on the profile forms are limited (`LimitsCurrentPasswordGuesses`).
 - Password reset: the response does not say whether the email exists, and the broker sends at most one link per email every 60 s (`config/auth.php`).
@@ -108,6 +110,6 @@ None of these is high severity. Each has an issue for after the delivery.
 1. **CSP allows inline scripts and `eval`** (#132). Alpine and Livewire need it. Livewire's CSP-safe build would remove `unsafe-eval`, but every `x-data` expression would have to move to registered components.
 2. **The media files are not checked beyond their declared type** (#126). ffmpeg and ffprobe detect the format from the content. Forcing `-protocol_whitelist file` on every call and refusing a file whose `format_name` is not mp4/mov, Matroska or WebM would close the remaining attack surface of crafted media files.
 3. **A signed upload URL stays valid 60 minutes** (#127) (`videos.upload_url_ttl_minutes`), also after `store()` has checked the file. The transcoding job records the real size again, so the quota catches up, but a bucket lifecycle rule for unclaimed uploads and a shorter TTL would be tighter.
-4. **Email addresses are not verified** (#128) (`Features::emailVerification()` is off). Someone can register with an address they do not own. With invitations (#94), accepting one still needs the signed link sent to that address.
+4. **Email verification and invitation acceptance** (#128): Fortify sends a signed verification link after registration. The `verified` middleware prevents users from accepting an organisation invitation until they have verified ownership of their email address. Changing the email address resets its verification status.
 5. **Playback URLs stay valid 6 hours** (#131) (`videos.playback_url_ttl_minutes`), so a member removed from a course keeps that much access to a video they already opened.
 6. **Markdown images may load from any `https:` host** (#132), so a teacher can embed a tracking pixel in a lesson.

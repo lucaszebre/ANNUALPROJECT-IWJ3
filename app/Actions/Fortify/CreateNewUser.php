@@ -30,6 +30,8 @@ class CreateNewUser implements CreatesNewUsers
             throw new ThrottleRequestsException(headers: ['Retry-After' => RateLimiter::availableIn($key)]);
         }
 
+        $input['email'] = mb_strtolower(trim($input['email'] ?? ''));
+
         $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
@@ -53,7 +55,7 @@ class CreateNewUser implements CreatesNewUsers
 
         return User::create([
             'name' => $input['name'],
-            'email' => mb_strtolower($input['email']),
+            'email' => $input['email'],
             'password' => $input['password'],
         ]);
     }

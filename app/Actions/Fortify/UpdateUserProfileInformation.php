@@ -3,7 +3,6 @@
 namespace App\Actions\Fortify;
 
 use App\Models\User;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +21,8 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
+        $input['email'] = mb_strtolower(trim($input['email']));
+
         $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
 
@@ -34,7 +35,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             ],
 
             'email_current_password' => [
-                Rule::requiredIf(fn () => ($input['email'] ?? null) !== $user->email),
+                Rule::requiredIf(fn () => $input['email'] !== $user->email),
                 'nullable',
                 'string',
                 'current_password:web',
@@ -46,8 +47,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
 
         $this->validateCurrentPasswordGuess($user, $validator, 'email_current_password');
 
-        if ($input['email'] !== $user->email &&
-            $user instanceof MustVerifyEmail) {
+        if ($input['email'] !== $user->email) {
             $this->updateVerifiedUser($user, $input);
         } else {
             $user->forceFill([

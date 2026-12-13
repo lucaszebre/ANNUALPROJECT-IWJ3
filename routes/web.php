@@ -51,7 +51,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/invitations/{invitation}', [InvitationController::class, 'show'])
         ->whereUuid('invitation')->middleware('signed')->name('invitations.show');
     Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept'])
-        ->whereUuid('invitation')->middleware(['signed', 'throttle:10,1'])->name('invitations.accept');
+        ->whereUuid('invitation')
+        ->middleware(['signed', 'verified', 'throttle:10,1'])
+        ->name('invitations.accept');
 
     Route::middleware('organization.selected')->group(function (): void {
 
