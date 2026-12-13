@@ -1,4 +1,7 @@
 {
+    "Verify Email Address": "Vérifier l’adresse email",
+    "Please click the button below to verify your email address.": "Cliquez sur le bouton ci-dessous pour vérifier votre adresse email.",
+    "If you did not create an account, no further action is required.": "Si vous n’avez pas créé de compte, aucune autre action n’est nécessaire.",
     "Enter your current password to change your email address.": "Saisissez votre mot de passe actuel pour changer d’adresse email.",
     "The provided password does not match your current password.": "Le mot de passe actuel est incorrect.",
     "Wait for the previous run to finish.": "Attendez la fin de l’exécution précédente.",

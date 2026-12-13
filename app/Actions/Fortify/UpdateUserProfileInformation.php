@@ -21,7 +21,9 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
-        $input['email'] = mb_strtolower(trim($input['email']));
+        if (is_string($input['email'] ?? null)) {
+            $input['email'] = mb_strtolower(trim($input['email']));
+        }
 
         $validator = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
@@ -35,7 +37,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             ],
 
             'email_current_password' => [
-                Rule::requiredIf(fn () => $input['email'] !== $user->email),
+                Rule::requiredIf(fn () => ($input['email'] ?? null) !== $user->email),
                 'nullable',
                 'string',
                 'current_password:web',

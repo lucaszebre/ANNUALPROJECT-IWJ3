@@ -307,7 +307,7 @@ it('requires email verification before accepting an invitation after registratio
         'password' => 'Password4242!',
         'password_confirmation' => 'Password4242!',
         'terms' => '1',
-    ]);
+    ])->assertRedirect($invitation->url());
 
     $user = User::query()->where('email', 'new@example.test')->sole();
 

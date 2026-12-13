@@ -45,7 +45,7 @@ it('verifies an email with a valid signed link', function () {
 
     $this->actingAs($user)
         ->get($verificationUrl)
-        ->assertRedirect();
+        ->assertRedirect('/post-login?verified=1');
 
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 });
@@ -76,7 +76,7 @@ it('allows an unverified user to request another verification email', function (
 
     $this->actingAs($user)
         ->post(route('verification.send'))
-        ->assertRedirect();
+        ->assertRedirect(route('verification.notice'));
 
     Notification::assertSentTo($user, VerifyEmail::class);
 });
@@ -101,4 +101,14 @@ it('resets email verification when the user changes their email', function () {
         ->and($user->email_verified_at)->toBeNull();
 
     Notification::assertSentTo($user, VerifyEmail::class);
+});
+
+it('returns a validation error when the profile update omits the email', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('user-profile-information.update'), [
+            'name' => $user->name,
+        ])
+        ->assertSessionHasErrors('email');
 });

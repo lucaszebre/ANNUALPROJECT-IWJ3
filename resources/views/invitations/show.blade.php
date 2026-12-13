@@ -21,7 +21,7 @@
 
                     @if (! auth()->user()->hasVerifiedEmail())
                         <x-alert type="warning" class="mt-8">
-                            Vous devez vérifier votre adresse email avant de pouvoir accepter cette invitation.
+                            Vous devez vérifier votre adresse email avant de pouvoir accepter cette invitation, puis rouvrir le lien d’invitation.
                         </x-alert>
 
                         <a
