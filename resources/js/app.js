@@ -21,6 +21,7 @@ document.addEventListener('alpine:init', () => {
         hideControlsTimer: null,
         lastPointerType: 'mouse',
         ignoreNextClick: false,
+        lastInput: 'mouse',
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -408,9 +409,18 @@ document.addEventListener('alpine:init', () => {
 
         onPointerDown(event) {
             this.lastPointerType = event.pointerType;
+            this.lastInput = event.pointerType;
             // A tap on hidden controls only reveals them: it must not also press the control
             // under the finger (the controls are visible again when the click is dispatched).
             this.ignoreNextClick = !this.controlsVisible && event.pointerType !== 'mouse';
+        },
+
+        // A menu keeps the focus after a pick, which would keep the bar up: give the focus back
+        // after a pick with the mouse or a finger. Keyboard users keep it for the arrow keys.
+        releaseMenu(event) {
+            if (this.lastInput !== 'keyboard') {
+                event.target.blur();
+            }
         },
 
         ignoreRevealClick(event) {
