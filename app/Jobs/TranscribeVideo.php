@@ -119,7 +119,7 @@ class TranscribeVideo implements ShouldQueue
             $pattern = "{$chunkDir}/chunk_%05d.wav";
             // Extract directly into bounded WAV files; never create a second full-length WAV.
             Process::timeout((int) config('videos.audio_extraction_timeout_seconds'))->run([
-                'ffmpeg', '-y', '-v', 'error', '-i', $source, '-vn',
+                'ffmpeg', '-y', '-v', 'error', '-protocol_whitelist', 'file', '-i', $source, '-vn',
                 '-acodec', 'pcm_s16le', '-ac', '1', '-ar', '16000',
                 '-f', 'segment', '-segment_time', (string) config('videos.transcription_chunk_seconds'),
                 '-reset_timestamps', '1', $pattern,
@@ -226,7 +226,7 @@ class TranscribeVideo implements ShouldQueue
     {
         $result = Process::timeout(120)->run([
             'ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries',
-            'stream=index', '-of', 'json', $source,
+            'stream=index', '-of', 'json', '-protocol_whitelist', 'file', $source,
         ])->throw();
         $data = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
 
