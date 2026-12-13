@@ -19,10 +19,25 @@
                         <strong class="font-semibold text-ink">{{ mb_strtolower($invitation->role->label()) }}</strong>.
                     </p>
 
-                    <form method="POST" action="{{ URL::signedRoute('invitations.accept', ['invitation' => $invitation->getKey()]) }}" class="mt-10">
-                        @csrf
-                        <x-button class="w-full">Accepter l’invitation <span aria-hidden="true">→</span></x-button>
-                    </form>
+                    @if (! auth()->user()->hasVerifiedEmail())
+                        <x-alert type="warning" class="mt-8">
+                            Vous devez vérifier votre adresse email avant de pouvoir accepter cette invitation, puis rouvrir le lien d’invitation.
+                        </x-alert>
+
+                        <a
+                            href="{{ route('verification.notice') }}"
+                            class="mt-6 inline-flex font-semibold text-primary hover:underline"
+                        >
+                            Vérifier mon adresse email
+                        </a>
+                    @else
+                        <form method="POST" action="{{ URL::signedRoute('invitations.accept', ['invitation' => $invitation->getKey()]) }}" class="mt-10">
+                            @csrf
+                            <x-button class="w-full">
+                                Accepter l’invitation <span aria-hidden="true">→</span>
+                            </x-button>
+                        </form>
+                    @endif
                     @break
 
                 @case('used')

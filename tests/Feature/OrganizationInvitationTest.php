@@ -292,8 +292,12 @@ it('brings a visitor back to the invitation after signing in', function () {
         ->assertRedirect($invitation->url());
 });
 
-it('lets the user accept after registering from the invitation', function () {
-    $invitation = Invitation::factory()->for($this->orgA)->create(['email' => 'new@example.test']);
+it('requires email verification before accepting an invitation after registration', function () {
+    Notification::fake();
+
+    $invitation = Invitation::factory()->for($this->orgA)->create([
+        'email' => 'new@example.test',
+    ]);
 
     $this->get($invitation->url())->assertRedirect(route('login'));
 
@@ -305,9 +309,34 @@ it('lets the user accept after registering from the invitation', function () {
         'terms' => '1',
     ])->assertRedirect($invitation->url());
 
-    $this->post(acceptUrl($invitation))->assertRedirect(route('dashboard'));
+    $user = User::query()->where('email', 'new@example.test')->sole();
 
-    expect(User::query()->where('email', 'new@example.test')->sole()->roleIn($this->orgA->id))->toBe(MemberRole::Student);
+    expect($user->hasVerifiedEmail())->toBeFalse();
+
+    $this->post(acceptUrl($invitation))
+        ->assertRedirect(route('verification.notice'));
+
+    expect($user->fresh()->roleIn($this->orgA->id))->toBeNull()
+        ->and($invitation->fresh()->accepted_at)->toBeNull();
+
+    $verificationUrl = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        [
+            'id' => $user->getKey(),
+            'hash' => sha1($user->getEmailForVerification()),
+        ],
+    );
+
+    $this->get($verificationUrl)->assertRedirect();
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+
+    $this->post(acceptUrl($invitation))
+        ->assertRedirect(route('dashboard'));
+
+    expect($user->fresh()->roleIn($this->orgA->id))->toBe(MemberRole::Student)
+        ->and($invitation->fresh()->accepted_at)->not->toBeNull();
 });
 
 it('shows the members link to admins only and the create link to everyone', function () {
