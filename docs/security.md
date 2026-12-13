@@ -99,13 +99,13 @@ Set by Caddy in `docker/caddy/Caddyfile.prod`:
 
 ## Known limits and follow-ups
 
-None of these is high severity. They are listed so the team can take them on after the delivery.
+None of these is high severity. Each has an issue for after the delivery.
 
-1. **CSP allows inline scripts and `eval`.** Alpine and Livewire need it. Livewire's CSP-safe build would remove `unsafe-eval`, but every `x-data` expression would have to move to registered components.
-2. **The media files are not checked beyond their declared type.** ffmpeg and ffprobe detect the format from the content. Forcing `-protocol_whitelist file` on every call and refusing a file whose `format_name` is not mp4/mov, Matroska or WebM would close the remaining attack surface of crafted media files.
-3. **A signed upload URL stays valid 60 minutes** (`videos.upload_url_ttl_minutes`), also after `store()` has checked the file. The transcoding job records the real size again, so the quota catches up, but a bucket lifecycle rule for unclaimed uploads and a shorter TTL would be tighter.
-4. **Email addresses are not verified** (`Features::emailVerification()` is off). Someone can register with an address they do not own. With invitations (#94), accepting one still needs the signed link sent to that address.
-5. **Registration has no rate limit**, and its "email already taken" error tells whether an account exists.
-6. **Changing the password does not end the other sessions** (no `AuthenticateSession` middleware).
-7. **Playback URLs stay valid 6 hours** (`videos.playback_url_ttl_minutes`), so a member removed from a course keeps that much access to a video they already opened.
-8. **Markdown images may load from any `https:` host**, so a teacher can embed a tracking pixel in a lesson.
+1. **CSP allows inline scripts and `eval`** (#132). Alpine and Livewire need it. Livewire's CSP-safe build would remove `unsafe-eval`, but every `x-data` expression would have to move to registered components.
+2. **The media files are not checked beyond their declared type** (#126). ffmpeg and ffprobe detect the format from the content. Forcing `-protocol_whitelist file` on every call and refusing a file whose `format_name` is not mp4/mov, Matroska or WebM would close the remaining attack surface of crafted media files.
+3. **A signed upload URL stays valid 60 minutes** (#127) (`videos.upload_url_ttl_minutes`), also after `store()` has checked the file. The transcoding job records the real size again, so the quota catches up, but a bucket lifecycle rule for unclaimed uploads and a shorter TTL would be tighter.
+4. **Email addresses are not verified** (#128) (`Features::emailVerification()` is off). Someone can register with an address they do not own. With invitations (#94), accepting one still needs the signed link sent to that address.
+5. **Registration has no rate limit** (#129), and its "email already taken" error tells whether an account exists.
+6. **Changing the password does not end the other sessions** (#130) (no `AuthenticateSession` middleware).
+7. **Playback URLs stay valid 6 hours** (#131) (`videos.playback_url_ttl_minutes`), so a member removed from a course keeps that much access to a video they already opened.
+8. **Markdown images may load from any `https:` host** (#132), so a teacher can embed a tracking pixel in a lesson.
