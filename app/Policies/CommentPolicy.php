@@ -8,9 +8,19 @@ use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 
 class CommentPolicy
 {
+    public function viewUnansweredInbox(User $user): bool
+    {
+        $organizationId = app(CurrentOrganization::class)->id();
+
+        return $organizationId !== null
+            && $user->roleIn($organizationId) === MemberRole::Teacher
+            && $user->ownedCourses()->exists();
+    }
+
     public function view(User $user, Comment $comment): bool
     {
         if ($comment->status !== CommentStatus::Visible) {
