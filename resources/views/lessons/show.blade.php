@@ -34,12 +34,7 @@
                                 data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}"
                             >
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
-                                    <track
-                                        kind="subtitles"
-                                        label="Sous-titres"
-                                        src="{{ route('videos.subtitles', $lesson->video) }}"
-                                        srclang="{{ $lesson->video->language->value }}"
-                                    >
+                                    <track kind="subtitles" label="Sous-titres" src="{{ route('videos.subtitles', $lesson->video) }}" srclang="{{ $lesson->video->language->value }}">
                                 @endif
                             </video>
 
@@ -158,10 +153,7 @@
                                         <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
                                             {{ $item->position }}
                                         </span>
-                                        <span>
-                                            {{ $item->title }}
-                                            <span class="sr-only">(leçon verrouillée)</span>
-                                        </span>
+                                        <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
                                     </span>
                                 @else
                                     <a
