@@ -15,7 +15,7 @@ Related documents: [ADR 0011, authorisation and tenant boundaries](adr/0011-auth
 | Access control / IDOR | Protected | A policy on every write route and Livewire action; tenant global scope |
 | Code execution | Isolated | Ephemeral Docker container, no network, CPU/RAM/time/PID limits ([sandbox-security.md](sandbox-security.md)) |
 
-The OWASP ZAP baseline scan of production found **no failure** (details below). The open points are in [Known limits and follow-ups](#known-limits-and-follow-ups); none is high severity.
+The OWASP ZAP baseline scan of production found **no High alert and 4 Medium alerts, all about the CSP** (details below). The open points are in [Known limits and follow-ups](#known-limits-and-follow-ups); none is high severity.
 
 ## CSRF
 
@@ -84,12 +84,12 @@ Set by Caddy in `docker/caddy/Caddyfile.prod`:
 
 `zap-baseline.py` (passive scan, 2-minute spider) against https://codecampus.fun on 13/12/2026:
 
-**0 failures, 11 warnings, 57 passed checks.** The warnings:
+**No High alert; 4 Medium, all on the Content-Security-Policy; the rest Low or informational; 57 checks passed.** (The baseline reports every rule as a warning by default, so its own "0 failures" line says nothing about severity.) The alerts:
 
 | Warning | Answer |
 |---|---|
-| CSP: `script-src 'unsafe-inline' 'unsafe-eval'`, `style-src 'unsafe-inline'` | Needed by Alpine.js and Livewire (expressions in attributes). Known limit, see below. |
-| CSP: wildcard directive (`img-src`, `connect-src`, `media-src` allow `https:`) | Videos and thumbnails come from the storage on its own sub-domain. Could be narrowed to that host. |
+| Medium: CSP `script-src 'unsafe-inline' 'unsafe-eval'`, `style-src 'unsafe-inline'` | Needed by Alpine.js and Livewire (expressions in attributes). Known limit, see below (#132). |
+| Medium: CSP wildcard directive (`img-src`, `connect-src`, `media-src` allow `https:`) | Videos and thumbnails come from the storage on its own sub-domain. To narrow to that host (#132). |
 | Permissions-Policy header not set | Added with this audit. |
 | Cross-Origin-Opener-Policy missing | Added with this audit. |
 | Cross-Origin-Embedder-Policy / Resource-Policy missing | Not set: `require-corp` would block the video segments from the storage sub-domain. |
