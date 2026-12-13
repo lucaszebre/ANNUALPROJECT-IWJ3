@@ -19,6 +19,8 @@ document.addEventListener('alpine:init', () => {
         captionsEnabled: false,
         controlsVisible: true,
         hideControlsTimer: null,
+        lastPointerType: 'mouse',
+        ignoreNextClick: false,
 
         async init() {
             const source = this.$el.dataset.playlist;
@@ -369,23 +371,72 @@ document.addEventListener('alpine:init', () => {
             this.controlsVisible = true;
         },
 
-        // Shows the controls, then hides them after 2.5 s without pointer movement while the
-        // video plays, unless the pointer is on a control or a control has the keyboard focus.
+        // True while a control is in use: a speed or quality menu has the focus, a control has
+        // the keyboard focus, or (with a mouse) the pointer is on a control. Touch is left out of
+        // the hover check: mobile browsers keep :hover on the last control tapped.
+        controlsInUse(checkHover = true) {
+            const active = document.activeElement;
+
+            return [this.$refs.controls, this.$refs.commentControls].some((element) => {
+                if (!element) {
+                    return false;
+                }
+
+                const menuOpen = active?.tagName === 'SELECT' && element.contains(active);
+                const hovered = checkHover && this.lastPointerType !== 'touch' && element.matches(':hover');
+
+                return menuOpen || hovered || element.matches(':has(:focus-visible)');
+            });
+        },
+
+        // Shows the controls, then hides them after 2.5 s without movement while the video plays.
+        // While a control is in use the timer starts again, so they hide once it no longer is.
         showControls() {
             this.keepControls();
             this.hideControlsTimer = setTimeout(() => {
-                const inUse = [this.$refs.controls, this.$refs.commentControls]
-                    .some((element) => element?.matches(':hover, :has(:focus-visible)'));
+                if (!this.isPlaying) {
+                    return;
+                }
 
-                if (this.isPlaying && !inUse) {
+                if (this.controlsInUse()) {
+                    this.showControls();
+                } else {
                     this.controlsVisible = false;
                 }
             }, 2500);
         },
 
+        onPointerDown(event) {
+            this.lastPointerType = event.pointerType;
+            // A tap on hidden controls only reveals them: it must not also press the control
+            // under the finger (the controls are visible again when the click is dispatched).
+            this.ignoreNextClick = !this.controlsVisible && event.pointerType !== 'mouse';
+        },
+
+        ignoreRevealClick(event) {
+            if (this.ignoreNextClick) {
+                this.ignoreNextClick = false;
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        },
+
+        // The mouse left the player: hide now, unless a control has the focus. Browsers also send
+        // a mouseleave after a tap, so touch input is left out.
         hideControls() {
+            if (this.lastPointerType !== 'mouse') {
+                return;
+            }
+
             clearTimeout(this.hideControlsTimer);
-            if (this.isPlaying) {
+
+            if (!this.isPlaying) {
+                return;
+            }
+
+            if (this.controlsInUse(false)) {
+                this.showControls();
+            } else {
                 this.controlsVisible = false;
             }
         },

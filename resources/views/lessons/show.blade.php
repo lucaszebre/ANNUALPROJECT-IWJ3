@@ -31,8 +31,12 @@
                             x-on:comment-marker-added.window="addMarker($event.detail.seconds)"
                             x-on:mousemove="showControls()"
                             x-on:mouseleave="hideControls()"
+                            x-on:pointerdown.capture="onPointerDown($event)"
+                            x-on:click.capture="ignoreRevealClick($event)"
+                            x-on:pointermove="lastPointerType = $event.pointerType"
                             x-on:touchstart.passive="showControls()"
                             x-on:focusin="showControls()"
+                            x-on:focusout="showControls()"
                             :class="{ 'cursor-none': !controlsVisible }"
                             data-playlist="{{ $lesson->video->playlistUrl() }}"
                             data-lesson-player>
