@@ -40,8 +40,8 @@
 
                                 @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track
-                                        x-ref="subtitlesTrack"
                                         kind="subtitles"
+                                        x-ref="subtitlesTrack"
                                         label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
@@ -118,7 +118,7 @@
                                             step="0.05"
                                             value="1"
                                             x-on:input="setVolume($event.target.value)"
-                                            class="pointer-events-auto w-16 cursor-pointer"
+                                            class="pointer-events-auto hidden w-16 cursor-pointer sm:block"
                                             aria-label="Régler le volume">
                                         
                                         <label class="sr-only" for="video-speed">Vitesse de lecture</label>
