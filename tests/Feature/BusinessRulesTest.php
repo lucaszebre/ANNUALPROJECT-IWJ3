@@ -3,8 +3,7 @@
 /*
  * The business rules of the project brief (PDF › Règles importantes), one `describe` per rule,
  * in the order of the README. Every rule has at least one test here; the detailed cases live in
- * the feature tests of each area. A rule whose feature is not built yet is a `todo` naming its
- * issue: turn it into a real test when that issue is done.
+ * the feature tests of each area. Real Docker runs of the sandbox are in tests/Integration.
  */
 
 use App\Enums\CodeLanguage;
@@ -514,8 +513,52 @@ describe('the data of an organisation is never accessible from another organisat
 });
 
 describe('each organisation has quotas (video storage, code executions)', function () {
-    // video_storage_quota_bytes is stored but not checked on upload yet.
-    it('refuses a video upload that goes over the storage quota of the organisation')->todo(issue: 40);
+    describe('video storage', function () {
+        beforeEach(function () {
+            Queue::fake();
+            Storage::disk('s3_signing')->buildTemporaryUploadUrlsUsing(
+                fn (string $path) => ['url' => "https://s3.test/app/{$path}?X-Amz-Signature=fake", 'headers' => []],
+            );
+
+            // 10 000 bytes, of which a video of another lesson already takes 6 000.
+            $this->organization->update(['video_storage_quota_bytes' => 10_000]);
+            Video::factory()->for(Lesson::factory()->for($this->course))->create(['size_bytes' => 6_000]);
+
+            $this->actingAs($this->teacher);
+        });
+
+        it('refuses a video upload that goes over the storage quota of the organisation', function () {
+            $this->postJson(route('lessons.video.upload-url', $this->lesson), ['mime_type' => 'video/mp4', 'size' => 4_001])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('video');
+
+            expect($this->lesson->video()->exists())->toBeFalse();
+        });
+
+        it('deletes an uploaded file that turns out larger than announced and than the storage left', function () {
+            $this->postJson(route('lessons.video.upload-url', $this->lesson), ['mime_type' => 'video/mp4', 'size' => 100])
+                ->assertOk();
+            $path = session("video_uploads.{$this->lesson->id}");
+            Storage::disk('s3')->put($path, str_repeat('x', 4_001));
+
+            $this->postJson(route('lessons.video.store', $this->lesson), ['language' => 'fr'])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('video');
+
+            Storage::disk('s3')->assertMissing($path);
+            expect($this->lesson->video()->exists())->toBeFalse();
+            Queue::assertNothingPushed();
+        });
+
+        it('counts the video storage of each organisation separately', function () {
+            $otherCourse = Course::factory()->for(Organization::factory())->create();
+            Video::factory()->for(Lesson::factory()->for($otherCourse))->create(['size_bytes' => 1_000_000]);
+
+            // Exactly the 4 000 bytes left: the other organisation's video does not count.
+            $this->postJson(route('lessons.video.upload-url', $this->lesson), ['mime_type' => 'video/mp4', 'size' => 4_000])
+                ->assertOk();
+        });
+    });
 
     it('refuses a code run once the monthly quota of the organisation is used', function () {
         Queue::fake();
