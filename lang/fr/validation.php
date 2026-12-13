@@ -35,6 +35,7 @@ return [
         'name' => 'nom complet',
         'organization_id' => 'organisation',
         'password' => 'mot de passe',
+        'prerequisite_ids.*' => 'prérequis',
         'terms' => 'les conditions d’utilisation',
     ],
 

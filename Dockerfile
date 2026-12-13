@@ -6,12 +6,28 @@ ARG NODE_VERSION=24
 ARG CADDY_VERSION=2.10
 
 # ---------------------------------------------------------------------------
-# php-base: PHP-FPM + the extensions the app needs (shared by every PHP stage)
+# whisper-builder: compile a pinned whisper.cpp release without shipping toolchains
+# ---------------------------------------------------------------------------
+FROM php:${PHP_VERSION}-fpm-alpine AS whisper-builder
+RUN apk add --no-cache cmake make g++ git \
+    && git init /tmp/whisper.cpp \
+    && git -C /tmp/whisper.cpp remote add origin https://github.com/ggml-org/whisper.cpp.git \
+    && git -C /tmp/whisper.cpp fetch --depth 1 origin 96ec4d9823e9d0211944172da35f9f29134af990 \
+    && git -C /tmp/whisper.cpp checkout --detach FETCH_HEAD \
+    && cmake -S /tmp/whisper.cpp -B /tmp/whisper.cpp/build \
+        -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DBUILD_SHARED_LIBS=OFF \
+    && cmake --build /tmp/whisper.cpp/build --config Release -j2 \
+    && mkdir -p /opt/whisper/bin \
+    && install -m 0755 /tmp/whisper.cpp/build/bin/whisper-cli /opt/whisper/bin/whisper-cli \
+    && rm -rf /tmp/whisper.cpp
+
+# ---------------------------------------------------------------------------
+# php-base: PHP-FPM + runtime dependencies shared by every PHP stage
 # ---------------------------------------------------------------------------
 FROM php:${PHP_VERSION}-fpm-alpine AS php-base
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 # Add gd / exif here later if image processing is needed.
-# ffmpeg (with ffprobe) is used by the TranscodeVideo job, which runs in the queue workers.
+# ffmpeg (with ffprobe) is used by the TranscodeVideo and TranscribeVideo jobs.
 RUN install-php-extensions pdo_pgsql pcntl intl zip bcmath opcache \
     && apk add --no-cache fcgi ffmpeg docker-cli
 COPY docker/php/app.ini /usr/local/etc/php/conf.d/zz-app.ini
@@ -62,6 +78,19 @@ USER www-data
 ENTRYPOINT ["entrypoint"]
 CMD ["php-fpm"]
 
+
+# Production transcription worker: keep the large Whisper model out of app/web images.
+FROM app AS transcription
+USER root
+COPY --from=whisper-builder /opt/whisper/bin/whisper-cli /opt/whisper/bin/whisper-cli
+RUN apk add --no-cache libstdc++ curl \
+    && mkdir -p /opt/whisper/models \
+    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-small.bin \
+        -o /opt/whisper/models/ggml-small.bin \
+    && echo "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b  /opt/whisper/models/ggml-small.bin" | sha256sum -c - \
+    && apk del curl
+USER www-data
+
 # ---------------------------------------------------------------------------
 # Stage 3b (production): Caddy
 # ---------------------------------------------------------------------------
@@ -80,3 +109,15 @@ RUN cp "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
 COPY --chmod=755 docker/php/entrypoint-dev.sh /usr/local/bin/entrypoint
 ENTRYPOINT ["entrypoint"]
 CMD ["php-fpm"]
+
+# Local transcription worker image, separate from the regular development image.
+FROM dev AS dev-transcription
+USER root
+COPY --from=whisper-builder /opt/whisper/bin/whisper-cli /opt/whisper/bin/whisper-cli
+RUN apk add --no-cache libstdc++ curl \
+    && mkdir -p /opt/whisper/models \
+    && curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/c521a4b02f422512d734391fdf08bb08c0862f68/ggml-small.bin \
+        -o /opt/whisper/models/ggml-small.bin \
+    && echo "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b  /opt/whisper/models/ggml-small.bin" | sha256sum -c - \
+    && apk del curl
+USER www-data

@@ -10,6 +10,7 @@ use App\Models\Submission;
 use App\Sandbox\SandboxException;
 use App\Support\CurrentOrganization;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 
 function isDockerRun(PendingProcess $process): bool
@@ -134,12 +135,76 @@ it('kills the container and cuts the output when it is too long', function () {
         ->and($result->actual_stdout)->toBe(str_repeat('x', 10));
 });
 
-it('marks the submission as an error when Docker fails', function () {
-    fakeDockerRuns([Process::result('', 'docker: Error response from daemon: No such image', 125)]);
+it('marks the submission as an error when Docker fails', function (int $exitCode, string $stderr) {
+    fakeDockerRuns([Process::result('', $stderr, $exitCode)]);
     $submission = sandboxSubmission(tests: 1);
 
     expect(fn () => RunSubmission::dispatchSync($submission))->toThrow(SandboxException::class);
-    expect($submission->refresh()->status)->toBe(SubmissionStatus::Error);
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Error)
+        ->and($submission->results()->count())->toBe(0);
+})->with([
+    'daemon error' => [125, 'docker: Error response from daemon: No such image'],
+    'command cannot run' => [126, 'exec /usr/local/bin/run: permission denied'],
+    'command not found' => [127, 'sh: exec: line 0: docker: not found'],
+]);
+
+it('drops the results of the tests run before Docker failed, and logs the failure', function () {
+    Log::spy();
+    fakeDockerRuns([Process::result("1\n"), Process::result('', 'sh: exec: line 0: docker: not found', 127)]);
+    $submission = sandboxSubmission(tests: 2);
+
+    expect(fn () => RunSubmission::dispatchSync($submission))->toThrow(SandboxException::class);
+
+    expect($submission->refresh())
+        ->status->toBe(SubmissionStatus::Error)
+        ->tests_passed->toBe(0)
+        ->and($submission->results()->count())->toBe(0);
+    Log::shouldHaveReceived('warning')->withArgs(
+        fn (string $message, array $context) => $message === 'Sandbox run failed' && $context['submission_id'] === $submission->id,
+    );
+});
+
+it('does not grade a run another worker already claimed', function () {
+    Process::fake();
+    $submission = sandboxSubmission();
+    $submission->update(['status' => SubmissionStatus::Running, 'started_at' => now()]);
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Running);
+});
+
+it('does not grade a queued run past the cutoff, even before it is marked as an error', function () {
+    Process::fake();
+    $submission = sandboxSubmission();
+    $submission->forceFill(['created_at' => now()->subMinutes(config('sandbox.stale_after_minutes') + 1)])->save();
+
+    RunSubmission::dispatchSync($submission);
+
+    Process::assertNothingRan();
+    expect($submission->refresh())->status->toBe(SubmissionStatus::Queued)->started_at->toBeNull();
+});
+
+it('leaves a run given up while it was graded as an error, with no results', function () {
+    $submission = sandboxSubmission(tests: 1);
+    // submissions:expire-stale gives the run up while the container is running.
+    Process::fake(function (PendingProcess $process) use ($submission) {
+        if (isDockerRun($process)) {
+            Submission::giveUp(Submission::withoutGlobalScopes()->whereKey($submission->id));
+
+            return Process::result("1\n");
+        }
+
+        return Process::result();
+    });
+
+    RunSubmission::dispatchSync($submission);
+
+    expect($submission->refresh())
+        ->status->toBe(SubmissionStatus::Error)
+        ->started_at->not->toBeNull()
+        ->and($submission->results()->count())->toBe(0);
 });
 
 it('leaves an already graded submission alone', function () {
@@ -165,9 +230,12 @@ it('does not overwrite a graded submission when the job fails late', function ()
     $submission = sandboxSubmission(tests: 1);
     $submission->update(['status' => SubmissionStatus::Passed]);
 
+    $submission->results()->create(['exercise_test_id' => $submission->exercise->tests()->value('id'), 'passed' => true]);
+
     (new RunSubmission($submission))->failed(new RuntimeException('redelivered'));
 
-    expect($submission->refresh()->status)->toBe(SubmissionStatus::Passed);
+    expect($submission->refresh()->status)->toBe(SubmissionStatus::Passed)
+        ->and($submission->results()->count())->toBe(1);
 });
 
 it('marks a program killed at its limit inside the container as timed out', function () {

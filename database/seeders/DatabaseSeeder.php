@@ -238,7 +238,7 @@ class DatabaseSeeder extends Seeder
             $question = QuizQuestion::factory()->for($quiz)->create(['prompt' => $prompt]);
 
             foreach ($choices as $label => $isCorrect) {
-                QuizChoice::factory()->for($question, 'question')->create([
+                QuizChoice::factory()->for($question, 'quizQuestion')->create([
                     'label' => (string) $label,
                     'is_correct' => $isCorrect,
                 ]);

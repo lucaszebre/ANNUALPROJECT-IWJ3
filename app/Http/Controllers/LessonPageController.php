@@ -22,24 +22,33 @@ class LessonPageController extends Controller
     public function show(Request $request, Lesson $lesson): View|RedirectResponse
     {
         $this->authorizeCurrentOrganization($lesson);
+
         $course = $lesson->course;
         abort_if($course === null, 404);
 
         /** @var User $user */
         $user = $request->user();
+
         $progress = CourseProgress::shared($course, $user);
         $isEnrolledStudent = $this->isEnrolledStudent($user, $course);
 
-        // Before the policy: LessonPolicy also denies a locked lesson (403), but an enrolled
-        // student is better served by the course programme, which shows what to finish first.
-        // Nothing leaks: courses.show authorises on its own.
+        // Preserve the prerequisite/locked-lesson redirect from develop.
         if ($isEnrolledStudent && ! $progress->isUnlocked($lesson)) {
-            return redirect()->to(route('courses.show', $course).'#programme');
+            return redirect()->to(
+                route('courses.show', $course).'#programme'
+            );
         }
 
         Gate::authorize('view', $lesson);
 
-        $lesson->load(['course.lessons.video', 'video', 'exercise', 'quiz']);
+        // Load all relations required by the lesson page and quiz.
+        $lesson->load([
+            'course.lessons.video',
+            'video',
+            'exercise',
+            'quiz.questions.choices',
+        ]);
+
         $course = $lesson->course;
         $lessons = $course->lessons;
         $markers = Comment::query()
@@ -51,16 +60,47 @@ class LessonPageController extends Controller
             ->get(['id', 'timecode_seconds'])
             ->groupBy('timecode_seconds');
 
+        // Only the owner teacher can test the quiz without being enrolled.
+        $isCourseOwner =
+            $user->roleIn($course->organization_id) === MemberRole::Teacher
+            && $course->owner_id === $user->getKey();
+
+        $canTakeQuiz = $isEnrolledStudent || $isCourseOwner;
+        $canTrackProgress = $isEnrolledStudent || $isCourseOwner;
+
+        $quizAttempt = null;
+
+        if ($canTakeQuiz && $lesson->quiz !== null) {
+            // Prefer a successful attempt if one exists.
+            $quizAttempt = $lesson->quiz->attempts()
+                ->where('user_id', $user->getKey())
+                ->where('passed', true)
+                ->latest()
+                ->first();
+
+            // Otherwise, display the user's most recent attempt.
+            if ($quizAttempt === null) {
+                $quizAttempt = $lesson->quiz->attempts()
+                    ->where('user_id', $user->getKey())
+                    ->latest()
+                    ->first();
+            }
+        }
+
         $completedIds = $lessons
             ->filter(fn (Lesson $item) => $progress->isCompleted($item))
             ->modelKeys();
-        // Only enrolled students and the course's teachers get here (CoursePolicy::view): a
-        // student who is not enrolled opens no lesson at all. Teachers see every lesson.
+
+        // Enrolled students see locked lessons; teachers see all lessons.
         $lockedLessonIds = $isEnrolledStudent
-            ? $lessons->filter(fn (Lesson $item) => ! $progress->isUnlocked($item))->modelKeys()
+            ? $lessons
+                ->filter(fn (Lesson $item) => ! $progress->isUnlocked($item))
+                ->modelKeys()
             : [];
 
-        $index = $lessons->search(fn (Lesson $item) => $item->is($lesson));
+        $index = $lessons->search(
+            fn (Lesson $item) => $item->is($lesson)
+        );
 
         return view('lessons.show', [
             'lesson' => $lesson,
@@ -71,12 +111,22 @@ class LessonPageController extends Controller
             'completedIds' => $completedIds,
             'lockedLessonIds' => $lockedLessonIds,
             'isEnrolledStudent' => $isEnrolledStudent,
+            'canTakeQuiz' => $canTakeQuiz,
+            'canTrackProgress' => $canTrackProgress,
+            'quizAttempt' => $quizAttempt,
             'isManualCompletion' => $lesson->exercise === null && $lesson->quiz === null,
-            'completionSource' => $isEnrolledStudent
-                ? $user->completedLessons()->whereKey($lesson->id)->value('lesson_completions.source')
+            'completionSource' => $canTrackProgress
+                ? $user->completedLessons()
+                    ->whereKey($lesson->id)
+                    ->value('lesson_completions.source')
                 : null,
-            'previousLesson' => $index > 0 ? $lessons[$index - 1] : null,
-            'nextLesson' => $index !== false && $index < $lessons->count() - 1 ? $lessons[$index + 1] : null,
+            'previousLesson' => $index > 0
+                ? $lessons[$index - 1]
+                : null,
+            'nextLesson' => $index !== false
+                && $index < $lessons->count() - 1
+                    ? $lessons[$index + 1]
+                    : null,
             'markdown' => Markdown::toSafeHtml($lesson->content),
         ]);
     }
@@ -84,31 +134,45 @@ class LessonPageController extends Controller
     private function authorizeCurrentOrganization(Lesson $lesson): void
     {
         abort_unless(
-            $lesson->organization_id === request()->session()->get('current_organization_id'),
+            $lesson->organization_id === request()
+                ->session()
+                ->get('current_organization_id'),
             404,
         );
     }
 
     /**
-     * "Marquer comme terminée": only for a lesson without exercise or quiz, which are completed
-     * by passing them.
+     * "Marquer comme terminée":
+     * only for a lesson without exercise or quiz.
      */
-    public function complete(Request $request, Lesson $lesson): RedirectResponse
-    {
+    public function complete(
+        Request $request,
+        Lesson $lesson
+    ): RedirectResponse {
         $user = $this->authorizeStudentCompletion($request, $lesson);
 
-        abort_unless((new CourseProgress($lesson->course, $user))->isUnlocked($lesson), 403);
+        abort_unless(
+            (new CourseProgress($lesson->course, $user))
+                ->isUnlocked($lesson),
+            403
+        );
 
-        LessonCompletions::record($user->id, $lesson, CompletionSource::Manual);
+        LessonCompletions::record(
+            $user->id,
+            $lesson,
+            CompletionSource::Manual
+        );
 
         return redirect()->route('lessons.show', $lesson);
     }
 
     /**
-     * "Marquer comme non terminée": undoes a manual completion.
+     * Undo a manual completion.
      */
-    public function uncomplete(Request $request, Lesson $lesson): RedirectResponse
-    {
+    public function uncomplete(
+        Request $request,
+        Lesson $lesson
+    ): RedirectResponse {
         $user = $this->authorizeStudentCompletion($request, $lesson);
 
         LessonCompletions::undo($user->id, $lesson);
@@ -117,11 +181,15 @@ class LessonPageController extends Controller
     }
 
     /**
-     * Only an enrolled student completes a lesson by hand, and only one without exercise or quiz.
+     * Only an enrolled student can manually complete a lesson,
+     * and only if it has no exercise or quiz.
      */
-    private function authorizeStudentCompletion(Request $request, Lesson $lesson): User
-    {
+    private function authorizeStudentCompletion(
+        Request $request,
+        Lesson $lesson
+    ): User {
         $this->authorizeCurrentOrganization($lesson);
+
         $course = $lesson->course;
         abort_if($course === null, 404);
 
@@ -129,15 +197,28 @@ class LessonPageController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        abort_unless($this->isEnrolledStudent($user, $course), 403);
-        abort_unless(LessonCompletions::isManual($lesson), 403);
+
+        abort_unless(
+            $this->isEnrolledStudent($user, $course),
+            403
+        );
+
+        abort_unless(
+            LessonCompletions::isManual($lesson),
+            403
+        );
 
         return $user;
     }
 
-    private function isEnrolledStudent(User $user, Course $course): bool
-    {
-        return $user->roleIn($course->organization_id) === MemberRole::Student
-            && $course->students()->whereKey($user->getKey())->exists();
+    private function isEnrolledStudent(
+        User $user,
+        Course $course
+    ): bool {
+        return $user->roleIn($course->organization_id)
+                === MemberRole::Student
+            && $course->students()
+                ->whereKey($user->getKey())
+                ->exists();
     }
 }
