@@ -22,8 +22,10 @@ it('seeds a demo organisation with one user per role and a published course', fu
 
     $organization = Organization::where('slug', 'esgi-demo')->firstOrFail();
 
-    expect($organization->members->pluck('pivot.role')->all())
-        ->toEqualCanonicalizing([MemberRole::Admin, MemberRole::Teacher, MemberRole::Student]);
+    // One admin, one teacher; the students also include the demo class of the analytics page.
+    expect($organization->members->pluck('pivot.role')->unique()->values()->all())
+        ->toEqualCanonicalizing([MemberRole::Admin, MemberRole::Teacher, MemberRole::Student])
+        ->and($organization->members->where('pivot.role', MemberRole::Student))->toHaveCount(6);
 
     $course = Course::published()->where('slug', 'debuter-en-python')->firstOrFail();
     expect($course->lessons)->toHaveCount(3)

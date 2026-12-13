@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CourseStatus;
+use App\Enums\TranscriptStatus;
 use App\Enums\VideoStatus;
 use App\Models\Comment;
 use App\Models\Course;
@@ -63,6 +64,59 @@ it('shows comments on the lesson page to an enrolled student', function () {
         ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
         ->assertDontSee('<script>alert(1)</script>', false);
 });
+
+it('opens a requested comment on its page and seeks to its timecode', function () {
+    Video::factory()->ready()->for($this->lesson)->create(['duration_seconds' => 600]);
+    $target = null;
+
+    foreach (range(1, 11) as $number) {
+        $createdAt = now()->subMinutes(12 - $number);
+        $comment = Comment::factory()->for($this->lesson)->create([
+            'body' => "Question {$number}",
+            'timecode_seconds' => 15,
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ]);
+
+        if ($number === 1) {
+            $target = $comment;
+        }
+    }
+
+    $response = $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', [
+            'lesson' => $this->lesson,
+            't' => 15,
+            'comment' => $target->id,
+        ]))
+        ->assertOk()
+        ->assertSee('Question 1')
+        ->assertSee('id="comment-'.$target->id.'"', false)
+        ->assertSee('data-lesson-video', false)
+        ->assertSee('Aller à 00:15 (11 commentaires)')
+        ->assertSee('data-player-timeline', false)
+        ->assertSee('data-timecode="15"', false)
+        ->assertSee('style="left: 2.5%"', false);
+
+    $html = $response->getContent();
+    expect(strpos($html, 'data-player-timeline'))
+        ->toBeGreaterThan(strpos($html, 'data-lesson-player'))
+        ->toBeLessThan(strpos($html, 'id="lesson-comments-heading"'));
+});
+
+it('ignores malformed comment query parameters on the lesson page', function (string $comment) {
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', [
+            'lesson' => $this->lesson,
+            'comment' => $comment,
+        ]))
+        ->assertOk();
+})->with([
+    'invalid text' => 'abc',
+    'SQL injection-like text' => "1'or'1",
+]);
 
 it('redirects guests to login before showing lesson comments', function () {
     $this->get(route('lessons.show', $this->lesson))
@@ -275,6 +329,16 @@ it('does not allow an enrolled student to view a draft course lesson', function 
         ->assertForbidden();
 });
 
+it('tracks playback of a ready video for the drop-off curve', function () {
+    $video = Video::factory()->ready()->for($this->lesson)->create();
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('data-playback-events-url="'.route('videos.playback-events.store', $video).'"', false);
+});
+
 it('shows a preparation message for a video being processed', function () {
     Video::factory()->for($this->lesson)->create([
         'status' => VideoStatus::Processing,
@@ -285,6 +349,19 @@ it('shows a preparation message for a video being processed', function () {
         ->get(route('lessons.show', $this->lesson))
         ->assertOk()
         ->assertSee('La vidéo est en cours de préparation.');
+});
+
+it('renders the WebVTT track in the lesson player once transcription is ready', function () {
+    $video = Video::factory()->ready()->for($this->lesson)->create([
+        'transcript_status' => TranscriptStatus::Ready,
+    ]);
+
+    $this->actingAs($this->teacher)
+        ->withSession(['current_organization_id' => $this->organization->id])
+        ->get(route('lessons.show', $this->lesson))
+        ->assertOk()
+        ->assertSee('<track kind="subtitles"', false)
+        ->assertSee(route('videos.subtitles', $video), false);
 });
 
 it('shows a failure message for a failed video', function () {

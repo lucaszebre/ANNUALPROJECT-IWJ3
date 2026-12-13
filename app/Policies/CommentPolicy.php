@@ -8,9 +8,19 @@ use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Support\CurrentOrganization;
 
 class CommentPolicy
 {
+    public function viewUnansweredInbox(User $user): bool
+    {
+        $organizationId = app(CurrentOrganization::class)->id();
+
+        return $organizationId !== null
+            && $user->roleIn($organizationId) === MemberRole::Teacher
+            && $user->ownedCourses()->exists();
+    }
+
     public function view(User $user, Comment $comment): bool
     {
         if ($comment->status !== CommentStatus::Visible) {
@@ -20,12 +30,12 @@ class CommentPolicy
         $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
-            && app(LessonPolicy::class)->view($user, $lesson);
+            && app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function create(User $user, Lesson $lesson): bool
     {
-        return app(LessonPolicy::class)->view($user, $lesson);
+        return app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function update(User $user, Comment $comment): bool
@@ -53,7 +63,7 @@ class CommentPolicy
         return $course instanceof Course
             && $user->roleIn($lesson->organization_id) === MemberRole::Teacher
             && $course->owner_id === $user->getKey()
-            && app(LessonPolicy::class)->view($user, $lesson);
+            && app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function delete(User $user, Comment $comment): bool
@@ -65,7 +75,7 @@ class CommentPolicy
         $lesson = $comment->lesson;
 
         return $lesson instanceof Lesson
-            && app(LessonPolicy::class)->view($user, $lesson);
+            && app(LessonPolicy::class)->view($user, $lesson)->allowed();
     }
 
     public function report(User $user, Comment $comment): bool

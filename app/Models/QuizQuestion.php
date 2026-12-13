@@ -21,6 +21,9 @@ class QuizQuestion extends Model
         return $this->belongsTo(Quiz::class);
     }
 
+    /**
+     * @return HasMany<QuizChoice, $this>
+     */
     public function choices(): HasMany
     {
         return $this->hasMany(QuizChoice::class);

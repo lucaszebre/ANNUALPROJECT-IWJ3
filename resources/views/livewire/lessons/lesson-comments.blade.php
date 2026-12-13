@@ -2,18 +2,34 @@
     <h2 id="lesson-comments-heading" class="text-title-sm">Commentaires</h2>
 
     @can('create', [\App\Models\Comment::class, $lesson])
-        <form wire:submit="postComment" class="mt-5 space-y-3">
+        <form wire:submit="postComment" class="mt-5 space-y-3" data-lesson-comment-form
+            x-on:lesson-player-current-time.window="$wire.set('timecodeSeconds', $event.detail.seconds)">
             <label for="comment-body" class="block text-sm font-medium">Votre commentaire</label>
             <textarea id="comment-body" wire:model="body" rows="3" maxlength="5000"
                 class="w-full rounded-field border border-line px-3 py-2 text-sm" required></textarea>
             @error('body') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+            @error('timecodeSeconds') <p class="text-sm text-red-700">{{ $message }}</p> @enderror
+            @if ($lesson->video?->status === \App\Enums\VideoStatus::Ready)
+                <div class="flex flex-wrap items-center gap-3">
+                    @if ($timecodeSeconds !== null)
+                        <span class="text-sm text-muted">
+                            Timecode sélectionné :
+                            {{ gmdate($timecodeSeconds >= 3600 ? 'H:i:s' : 'i:s', $timecodeSeconds) }}
+                        </span>
+                        <button type="button" wire:click="$set('timecodeSeconds', null)"
+                            class="text-sm text-muted underline">
+                            Retirer
+                        </button>
+                    @endif
+                </div>
+            @endif
             <x-button type="submit">Publier</x-button>
         </form>
     @endcan
 
     <ol class="mt-6 space-y-5">
         @forelse ($comments as $comment)
-            <li wire:key="comment-{{ $comment->id }}" class="border-t border-line pt-5">
+            <li id="comment-{{ $comment->id }}" wire:key="comment-{{ $comment->id }}" class="border-t border-line pt-5">
                 <article>
                     <p class="text-sm font-semibold">{{ $comment->user->name }}</p>
                     @if ($comment->trashed())
@@ -22,6 +38,13 @@
                         <p class="mt-2 whitespace-pre-wrap text-sm">{{ $comment->body }}</p>
                     @endif
                     <p class="mt-2 text-xs text-muted">{{ $comment->created_at->diffForHumans() }}</p>
+                    @if ($comment->timecode_seconds !== null)
+                        <button type="button"
+                            x-on:click="$dispatch('lesson-player-seek', { seconds: {{ $comment->timecode_seconds }} })"
+                            class="mt-2 text-xs font-semibold text-primary hover:underline">
+                            Aller à {{ gmdate($comment->timecode_seconds >= 3600 ? 'H:i:s' : 'i:s', $comment->timecode_seconds) }}
+                        </button>
+                    @endif
 
                     @can('delete', $comment)
                         <button type="button" wire:click="deleteComment('{{ $comment->id }}')"
