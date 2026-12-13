@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Storage;
  * Fakes ffprobe and ffmpeg. The fake ffmpeg writes small files where the real one would,
  * so the upload, the paths and the sizes are tested for real.
  */
-function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125.4, bool $audio = true, bool $ffmpegFails = false, int $rotation = 0, ?Closure $whileTranscoding = null): void
+function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125.4, bool $audio = true, bool $ffmpegFails = false, int $rotation = 0, ?Closure $whileTranscoding = null, string $formatName = 'mov,mp4,m4a,3gp,3g2,mj2'): void
 {
-    Process::fake(function (PendingProcess $process) use ($width, $height, $duration, $audio, $ffmpegFails, $rotation, $whileTranscoding) {
+    Process::fake(function (PendingProcess $process) use ($width, $height, $duration, $audio, $ffmpegFails, $rotation, $whileTranscoding, $formatName) {
         $command = $process->command;
 
         if ($command[0] === 'ffprobe') {
@@ -27,7 +27,7 @@ function fakeFfmpeg(int $width = 1920, int $height = 1080, float $duration = 125
                 $streams[] = ['codec_type' => 'audio'];
             }
 
-            return Process::result(json_encode(['streams' => $streams, 'format' => ['duration' => (string) $duration]]));
+            return Process::result(json_encode(['streams' => $streams, 'format' => ['duration' => (string) $duration, 'format_name' => $formatName]]));
         }
 
         if ($whileTranscoding !== null) {
@@ -93,6 +93,26 @@ it('transcodes the video to HLS, uploads it and marks the video as ready', funct
     $disk->assertExists('organizations/org/videos/abc/thumbnail.jpg');
 
     expect(File::isDirectory(storage_path("app/transcoding/{$video->id}")))->toBeFalse();
+});
+
+it('rejects an HLS playlist renamed to mp4 before running ffmpeg and deletes the source', function () {
+    fakeFfmpeg(formatName: 'hls');
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Failed);
+    Storage::disk('s3')->assertMissing($this->video->source_path);
+    expect(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
+    Process::assertDidntRun(fn (PendingProcess $process) => $process->command[0] === 'ffmpeg');
+    Queue::assertNotPushed(TranscribeVideo::class);
+});
+
+it('accepts a WebM container', function () {
+    fakeFfmpeg(formatName: 'matroska,webm');
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Ready);
 });
 
 it('counts the source, the HLS files and the thumbnail in the size', function () {
