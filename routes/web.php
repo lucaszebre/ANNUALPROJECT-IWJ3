@@ -43,6 +43,9 @@ Route::middleware('auth')->group(function (): void {
         // Dashboard
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
+        Route::view('/teaching/comments/unanswered', 'teaching.unanswered-comments')
+            ->name('teaching.comments.unanswered');
+
         // Learning
         Route::get('/mes-apprentissages', LearningController::class)->name('learning');
 

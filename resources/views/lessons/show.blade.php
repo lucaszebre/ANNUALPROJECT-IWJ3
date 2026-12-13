@@ -24,47 +24,164 @@
                 {{-- Video player --}}
                 <section class="overflow-hidden rounded-panel bg-dark shadow-sm" aria-label="Lecteur vidéo">
                     @if ($lesson->video && $lesson->video->status === \App\Enums\VideoStatus::Ready)
-                        <div
-                            class="relative aspect-video bg-black"
+                        <div class="relative aspect-video bg-black"
                             x-data="hlsLessonPlayer"
+                            x-on:lesson-player-current-time-request.window="captureCurrentTime()"
+                            x-on:lesson-player-seek.window="seek($event.detail.seconds)"
+                            x-on:comment-marker-added.window="addMarker($event.detail.seconds)"
                             data-playlist="{{ $lesson->video->playlistUrl() }}"
-                        >
+                            data-lesson-player>
+
                             <video
                                 x-ref="video"
+                                data-lesson-video
                                 class="h-full w-full"
-                                controls
                                 playsinline
                                 preload="metadata"
                                 aria-label="Vidéo de la leçon"
-                                data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}"
-                            >
-                                @if (
-                                    \Illuminate\Support\Facades\Route::has('videos.subtitles')
-                                    && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready
-                                )
-                                    <track kind="subtitles" label="Sous-titres"
+                                data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
+
+                                @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                    <track kind="subtitles"
+                                        x-ref="subtitlesTrack"
+                                        label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
                                         srclang="{{ $lesson->video->language->value }}">
                                 @endif
                             </video>
 
-                            <div
-                                class="absolute bottom-16 right-3"
-                                x-show="!nativePlayback"
-                                x-cloak
-                            >
-                                <label for="video-quality" class="sr-only">Qualité vidéo</label>
+                            <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
+                                <div data-player-timeline class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
+                                    <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40"></div>
 
-                                <select
-                                    id="video-quality"
-                                    x-ref="quality"
-                                    x-on:change="changeQuality"
-                                    class="max-w-32 rounded-field border border-white/30 bg-black/80 px-2 py-1.5 text-xs text-white"
-                                    aria-label="Qualité vidéo"
-                                >
-                                    <option value="-1">Automatique</option>
-                                </select>
+                                    <div class="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-emerald-400"
+                                        :style="{ width: duration > 0 ? (currentTime / duration * 100) + '%' : '0%' }">
+                                    </div>
+
+                                    <input
+                                        x-ref="timeline"
+                                        type="range"
+                                        min="0"
+                                        max="0"
+                                        step="0.1"
+                                        value="0"
+                                        x-on:input="seekTo($event.target.value)"
+                                        class="pointer-events-auto absolute inset-0 z-10 h-5 w-full cursor-pointer opacity-0"
+                                        aria-label="Position dans la vidéo">
+
+                                    <div x-ref="markers" class="pointer-events-none absolute inset-0 z-20">
+                                        @foreach ($markers as $timecode => $timecodedComments)
+                                            @php($seconds = (int) $timecode)
+
+                                            <button
+                                                type="button"
+                                                data-timecode="{{ $seconds }}"
+                                                data-comment-count="{{ $timecodedComments->count() }}"
+                                                style="left: {{ $lesson->video->duration_seconds > 0 ? min(($seconds / $lesson->video->duration_seconds) * 100, 100) : 0 }}%"
+                                                x-on:click.stop="seek({{ $seconds }})"
+                                                class="pointer-events-auto absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow"
+                                                aria-label="Aller à {{ gmdate($seconds >= 3600 ? 'H:i:s' : 'i:s', $seconds) }}{{ $timecodedComments->count() > 1 ? ' ('.$timecodedComments->count().' commentaires)' : '' }}">
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+
+                                <div class="mt-2 flex items-center justify-between gap-3 text-xs">
+                                    <div class="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            x-on:click="togglePlayback()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isPlaying ? 'Pause' : 'Lecture'"
+                                            aria-label="Lecture ou pause">
+                                        </button>
+
+                                        <span>
+                                            <span x-text="formatTime(currentTime)">0:00</span>
+                                            /
+                                            <span x-text="formatTime(duration)">0:00</span>
+                                        </span>
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            x-on:click="toggleMute()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                            x-text="isMuted ? 'Activer le son' : 'Couper le son'">
+                                        </button>
+                                        
+                                        <label class="sr-only" for="video-volume">Volume</label>
+                                        <input
+                                            id="video-volume"
+                                            type="range"
+                                            min="0"
+                                            max="1"
+                                            step="0.05"
+                                            value="1"
+                                            x-on:input="setVolume($event.target.value)"
+                                            class="pointer-events-auto hidden w-16 cursor-pointer sm:block"
+                                            aria-label="Régler le volume">
+                                        
+                                        <label class="sr-only" for="video-speed">Vitesse de lecture</label>
+                                        <select
+                                            id="video-speed"
+                                            x-on:change="setPlaybackRate($event.target.value)"
+                                            class="pointer-events-auto rounded bg-black/80 px-2 py-1 text-xs text-white"
+                                            aria-label="Vitesse de lecture">
+                                            <option value="0.5">0,5x</option>
+                                            <option value="0.75">0,75x</option>
+                                            <option value="1" selected>1x</option>
+                                            <option value="1.25">1,25x</option>
+                                            <option value="1.5">1,5x</option>
+                                            <option value="2">2x</option>
+                                        </select>
+                                        
+                                        @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                            <button
+                                                type="button"
+                                                x-on:click="toggleCaptions()"
+                                                x-bind:aria-pressed="captionsEnabled"
+                                                class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20"
+                                                x-text="captionsEnabled ? 'CC activés' : 'CC désactivés'"
+                                                aria-label="Activer ou désactiver les sous-titres">
+                                            </button>
+                                        @endif
+
+                                        <label class="sr-only" for="video-quality">Qualité vidéo</label>
+
+                                        <select
+                                            id="video-quality"
+                                            x-ref="quality"
+                                            x-on:change="changeQuality"
+                                            x-show="!nativePlayback"
+                                            class="pointer-events-auto max-w-28 rounded bg-black/80 px-2 py-1 text-xs text-white"
+                                            aria-label="Qualité vidéo">
+                                            <option value="-1">Automatique</option>
+                                        </select>
+
+                                        <button
+                                            type="button"
+                                            x-on:click="toggleFullscreen()"
+                                            class="pointer-events-auto rounded px-2 py-1 hover:bg-white/20">
+                                            Plein écran
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
+
+                            @can('create', [\App\Models\Comment::class, $lesson])
+                                <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
+                                    <div class="flex justify-start">
+                                        <button
+                                            type="button"
+                                            x-on:click="$dispatch('lesson-player-current-time-request')"
+                                            class="pointer-events-auto rounded-field bg-black/75 px-3 py-2 text-xs font-semibold text-white shadow hover:bg-black/90">
+                                            Commenter à l’instant actuel
+                                        </button>
+                                    </div>
+                                </div>
+                            @endcan
 
                             <p
                                 x-cloak
@@ -243,6 +360,13 @@
 
                 {{-- Comments --}}
                 @livewire('lessons.lesson-comments', ['lesson' => $lesson])
+
+                @can('viewUnansweredInbox', \App\Models\Comment::class)
+                    <a href="{{ route('teaching.comments.unanswered') }}"
+                        class="inline-flex text-sm font-semibold text-primary hover:underline">
+                        Voir les commentaires sans réponse
+                    </a>
+                @endcan
 
                 @can('moderateLesson', [\App\Models\Comment::class, $lesson])
                     @livewire('lessons.comment-moderation', ['lesson' => $lesson])

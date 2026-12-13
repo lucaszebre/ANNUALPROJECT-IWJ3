@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CommentStatus;
 use App\Enums\CompletionSource;
 use App\Enums\MemberRole;
+use App\Models\Comment;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
@@ -49,6 +51,14 @@ class LessonPageController extends Controller
 
         $course = $lesson->course;
         $lessons = $course->lessons;
+        $markers = Comment::query()
+            ->where('lesson_id', $lesson->id)
+            ->whereNull('parent_id')
+            ->where('status', CommentStatus::Visible)
+            ->whereNotNull('timecode_seconds')
+            ->orderBy('timecode_seconds')
+            ->get(['id', 'timecode_seconds'])
+            ->groupBy('timecode_seconds');
 
         // Only the owner teacher can test the quiz without being enrolled.
         $isCourseOwner =
@@ -94,6 +104,7 @@ class LessonPageController extends Controller
 
         return view('lessons.show', [
             'lesson' => $lesson,
+            'markers' => $markers,
             'course' => $course,
             'lessons' => $lessons,
             'lessonNumber' => $index === false ? null : $index + 1,
