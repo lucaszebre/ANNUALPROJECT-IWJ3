@@ -53,6 +53,23 @@ function makeTestVideo(string $path, int $width, int $height, bool $audio): void
     Process::timeout(180)->run($command)->throw();
 }
 
+function makeTestWebm(string $path): void
+{
+    $command = [
+        'ffmpeg', '-y', '-v', 'error',
+        '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=25',
+        '-c:v', 'libvpx',
+        '-deadline', 'realtime',
+        '-cpu-used', '8',
+        '-b:v', '500k',
+        '-an',
+        '-f', 'webm',
+        $path,
+    ];
+
+    Process::timeout(180)->run($command)->throw();
+}
+
 it('transcodes a real video to playable HLS', function (bool $audio) {
     makeTestVideo($this->input, 1280, 720, $audio);
 
@@ -89,3 +106,45 @@ it('transcodes a real video to playable HLS', function (bool $audio) {
     expect(collect($streams)->firstWhere('codec_type', 'video'))->toMatchArray(['codec_name' => 'h264', 'height' => 360])
         ->and(collect($streams)->contains('codec_type', 'audio'))->toBe($audio);
 })->with(['with sound' => true, 'without sound' => false]);
+
+
+it('transcodes a real WebM video to playable HLS', function () {
+    $webmInput = storage_path('framework/testing/input.webm');
+
+    makeTestWebm($webmInput);
+
+    $video = Video::factory()->create([
+        'source_path' => 'organizations/org/videos/webm-test/source.webm',
+    ]);
+
+    Storage::disk('s3')->put(
+        $video->source_path,
+        File::get($webmInput)
+    );
+
+    (new TranscodeVideo($video))->handle();
+
+    $video->refresh();
+    $disk = Storage::disk('s3');
+
+    expect($video->status)->toBe(VideoStatus::Ready)
+        ->and($video->duration_seconds)->toBe(8)
+        ->and($disk->get($video->hls_path))
+            ->toContain('RESOLUTION=640x360');
+
+    $playlist = $disk->get(
+        'organizations/org/videos/webm-test/hls/360p/index.m3u8'
+    );
+
+    expect($playlist)
+        ->toContain('segment_000.ts', '#EXT-X-ENDLIST');
+
+    $disk->assertExists(
+        'organizations/org/videos/webm-test/hls/360p/segment_000.ts'
+    );
+
+    expect(substr($disk->get($video->thumbnail_path), 0, 2))
+        ->toBe("\xFF\xD8");
+
+    File::delete($webmInput);
+});
