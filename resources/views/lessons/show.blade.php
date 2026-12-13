@@ -211,7 +211,9 @@
                 </section>
 
                 {{-- Transcript search --}}
-                @livewire('lessons.transcript-search', ['lesson' => $lesson])
+                @if ($lesson->video)
+                    @livewire('lessons.transcript-search', ['lesson' => $lesson])
+                @endif
 
                 {{-- Lesson content --}}
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
@@ -422,107 +424,105 @@
             </div>
 
             {{-- Course sidebar --}}
-            <div class="min-w-0 space-y-6">
-                <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
-                    <h2 class="font-display text-lg font-bold">
-                        Dans ce cours
-                    </h2>
+            <aside class="rounded-panel border border-line bg-white p-5 lg:sticky lg:top-24">
+                <h2 class="font-display text-lg font-bold">
+                    Dans ce cours
+                </h2>
 
-                    <p class="mt-1 text-xs text-muted">
-                        {{ count($completedIds) }} leçon(s) terminée(s)
-                        sur {{ $lessons->count() }}
-                    </p>
+                <p class="mt-1 text-xs text-muted">
+                    {{ count($completedIds) }} leçon(s) terminée(s)
+                    sur {{ $lessons->count() }}
+                </p>
 
-                    <ol class="mt-4 space-y-1">
-                        @foreach ($lessons as $item)
-                            <li>
-                                @if (in_array($item->id, $lockedLessonIds, true))
-                                    <span
-                                        aria-disabled="true"
-                                        @class([
-                                            'flex cursor-not-allowed items-start gap-3 rounded-tile px-3 py-3 text-sm opacity-60',
-                                            'text-muted' => ! $item->is($lesson),
-                                        ])
-                                    >
-                                        <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
-                                            {{ $item->position }}
-                                        </span>
-
-                                        <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
-                                    </span>
-                                @else
-                                    <a
-                                        href="{{ route('lessons.show', $item) }}"
-                                        @class([
-                                            'flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors',
-                                            'bg-soft text-primary font-semibold' => $item->is($lesson),
-                                            'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson),
-                                        ])
-                                        @if ($item->is($lesson)) aria-current="step" @endif
-                                    >
-                                        <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
-                                            {{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}
-                                        </span>
-
-                                        <span>{{ $item->title }}</span>
-                                    </a>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ol>
-
-                    {{-- Progress tracking --}}
-                    @if ($canTrackProgress)
-                        @if ($completionSource !== null)
-                            <p
-                                class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary"
-                                role="status"
-                            >
-                                <span aria-hidden="true">✓</span>
-                                Leçon terminée
-                            </p>
-
-                            @if ($completionSource === \App\Enums\CompletionSource::Manual->value)
-                                <form
-                                    method="POST"
-                                    action="{{ route('lessons.uncomplete', $lesson) }}"
-                                    class="mt-2"
+                <ol class="mt-4 space-y-1">
+                    @foreach ($lessons as $item)
+                        <li>
+                            @if (in_array($item->id, $lockedLessonIds, true))
+                                <span
+                                    aria-disabled="true"
+                                    @class([
+                                        'flex cursor-not-allowed items-start gap-3 rounded-tile px-3 py-3 text-sm opacity-60',
+                                        'text-muted' => ! $item->is($lesson),
+                                    ])
                                 >
-                                    @csrf
-                                    @method('DELETE')
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
+                                        {{ $item->position }}
+                                    </span>
 
-                                    <x-button
-                                        type="submit"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="w-full"
-                                    >
-                                        Marquer comme non terminée
-                                    </x-button>
-                                </form>
+                                    <span>{{ $item->title }} <span class="sr-only">(leçon verrouillée)</span></span>
+                                </span>
+                            @else
+                                <a
+                                    href="{{ route('lessons.show', $item) }}"
+                                    @class([
+                                        'flex items-start gap-3 rounded-tile px-3 py-3 text-sm transition-colors',
+                                        'bg-soft text-primary font-semibold' => $item->is($lesson),
+                                        'text-muted hover:bg-canvas hover:text-ink' => ! $item->is($lesson),
+                                    ])
+                                    @if ($item->is($lesson)) aria-current="step" @endif
+                                >
+                                    <span class="mt-0.5 shrink-0 text-xs" aria-hidden="true">
+                                        {{ in_array($item->id, $completedIds, true) ? '✓' : $item->position }}
+                                    </span>
+
+                                    <span>{{ $item->title }}</span>
+                                </a>
                             @endif
+                        </li>
+                    @endforeach
+                </ol>
 
-                        @elseif ($isEnrolledStudent && $isManualCompletion)
+                {{-- Progress tracking --}}
+                @if ($canTrackProgress)
+                    @if ($completionSource !== null)
+                        <p
+                            class="mt-5 flex items-center gap-2 rounded-tile bg-soft px-3 py-3 text-sm font-semibold text-primary"
+                            role="status"
+                        >
+                            <span aria-hidden="true">✓</span>
+                            Leçon terminée
+                        </p>
+
+                        @if ($completionSource === \App\Enums\CompletionSource::Manual->value)
                             <form
                                 method="POST"
-                                action="{{ route('lessons.complete', $lesson) }}"
-                                class="mt-5"
+                                action="{{ route('lessons.uncomplete', $lesson) }}"
+                                class="mt-2"
                             >
                                 @csrf
+                                @method('DELETE')
 
-                                <x-button type="submit" class="w-full">
-                                    Marquer comme terminée
+                                <x-button
+                                    type="submit"
+                                    variant="ghost"
+                                    size="sm"
+                                    class="w-full"
+                                >
+                                    Marquer comme non terminée
                                 </x-button>
                             </form>
-
-                        @else
-                            <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
-                                {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.
-                            </p>
                         @endif
+
+                    @elseif ($isEnrolledStudent && $isManualCompletion)
+                        <form
+                            method="POST"
+                            action="{{ route('lessons.complete', $lesson) }}"
+                            class="mt-5"
+                        >
+                            @csrf
+
+                            <x-button type="submit" class="w-full">
+                                Marquer comme terminée
+                            </x-button>
+                        </form>
+
+                    @else
+                        <p class="mt-5 rounded-tile bg-canvas px-3 py-3 text-sm text-muted">
+                            {{ $lesson->exercise ? 'Réussissez l’exercice' : 'Réussissez le quiz' }} pour terminer cette leçon.
+                        </p>
                     @endif
-                </aside>
-            </div>
+                @endif
+            </aside>
         </div>
     </div>
 </x-layouts.app>
