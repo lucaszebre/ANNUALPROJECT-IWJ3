@@ -59,6 +59,13 @@ it('splits long audio into two-minute chunks and dispatches one job per chunk', 
         ->and(DB::table('video_transcription_chunks')->where('video_id', $this->video->id)->orderBy('chunk_index')->pluck('start_ms')->all())
         ->toBe([0, 120000, 240000, 360000, 480000, 600000]);
 
+    Process::assertRan(fn ($process) => $process->command[0] === 'ffprobe'
+        && in_array('-protocol_whitelist', $process->command, true)
+        && in_array('file', $process->command, true));
+    Process::assertRan(fn ($process) => $process->command[0] === 'ffmpeg'
+        && in_array('-protocol_whitelist', $process->command, true)
+        && in_array('file', $process->command, true));
+
     Queue::assertPushed(TranscribeVideoChunk::class, 6);
     expect($this->video->fresh()->transcript_status)->toBe(TranscriptStatus::Processing)
         ->and($this->video->fresh()->transcriptSegments()->count())->toBe(0);

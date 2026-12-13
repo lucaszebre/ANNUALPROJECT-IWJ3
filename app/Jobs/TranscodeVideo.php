@@ -80,6 +80,17 @@ class TranscodeVideo implements ShouldQueue
         try {
             $source = $this->download($workDir);
             $probe = $this->probe($source);
+
+            if (! $this->hasSupportedFormat($probe['format_name'])) {
+                if (! Storage::disk('s3')->delete($this->video->source_path)) {
+                    throw new RuntimeException("Cannot delete the unsupported source of video {$this->video->id}.");
+                }
+
+                $this->video->update(['status' => VideoStatus::Failed]);
+
+                return;
+            }
+
             $renditions = $this->renditionsFor($probe);
 
             $this->transcode($source, "{$workDir}/hls", $renditions, $probe['has_audio']);
@@ -166,12 +177,13 @@ class TranscodeVideo implements ShouldQueue
     }
 
     /**
-     * @return array{width: int, height: int, duration: float, has_audio: bool}
+     * @return array{width: int, height: int, duration: float, has_audio: bool, format_name: string}
      */
     private function probe(string $source): array
     {
         $result = Process::timeout(120)->run([
-            'ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', $source,
+            'ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams',
+            '-protocol_whitelist', 'file', $source,
         ])->throw();
 
         $data = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
@@ -196,7 +208,21 @@ class TranscodeVideo implements ShouldQueue
             'height' => $height,
             'duration' => (float) ($data['format']['duration'] ?? $video['duration'] ?? 0),
             'has_audio' => $streams->contains('codec_type', 'audio'),
+            'format_name' => strtolower((string) ($data['format']['format_name'] ?? '')),
         ];
+    }
+
+    /**
+     * Accept only containers explicitly supported for uploaded videos.
+     *
+     * FFprobe reports aliases as a comma-separated list (for example
+     * "mov,mp4,m4a,3gp,3g2,mj2" for an MP4 file).
+     */
+    private function hasSupportedFormat(string $formatName): bool
+    {
+        $formats = array_map('trim', explode(',', $formatName));
+
+        return array_intersect($formats, ['mov', 'mp4', 'matroska', 'webm']) !== [];
     }
 
     /**
@@ -234,7 +260,7 @@ class TranscodeVideo implements ShouldQueue
             $filter .= ";[s{$i}]scale=-2:{$renditions[$name]['height']}[v{$i}]";
         }
 
-        $command = ['ffmpeg', '-y', '-v', 'error', '-i', $source, '-filter_complex', $filter];
+        $command = ['ffmpeg', '-y', '-v', 'error', '-protocol_whitelist', 'file', '-i', $source, '-filter_complex', $filter];
 
         foreach ($names as $i => $name) {
             $bitrate = $renditions[$name]['video_bitrate'];
@@ -287,7 +313,7 @@ class TranscodeVideo implements ShouldQueue
         $at = $duration > 2 ? '1' : '0';
 
         Process::timeout(120)->run([
-            'ffmpeg', '-y', '-v', 'error', '-ss', $at, '-i', $source,
+            'ffmpeg', '-y', '-v', 'error', '-protocol_whitelist', 'file', '-ss', $at, '-i', $source,
             '-frames:v', '1', '-vf', 'scale=-2:360', '-q:v', '3', $output,
         ])->throw();
     }
