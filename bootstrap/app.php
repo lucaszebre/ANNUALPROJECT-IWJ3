@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
             ResolveCurrentOrganization::class,
         ]);
 
+        // Logs out every other session of a user once their password changes (AuthenticateSession).
+        $middleware->authenticateSessions();
+
         // Before route model binding, so a model of another organisation is not found (404).
         $middleware->prependToPriorityList(
             before: SubstituteBindings::class,
