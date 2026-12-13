@@ -17,10 +17,15 @@ document.addEventListener('alpine:init', () => {
         isPlaying: false,
         isMuted: false,
         captionsEnabled: false,
+        controlsVisible: true,
+        hideControlsTimer: null,
 
         async init() {
             const source = this.$el.dataset.playlist;
             const video = this.$refs.video;
+
+            // Controls stay while paused; they fade out a few seconds after playback starts.
+            this.$watch('isPlaying', (playing) => (playing ? this.showControls() : this.keepControls()));
 
             if (!source || !video) {
                 this.error = true;
@@ -359,7 +364,35 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        keepControls() {
+            clearTimeout(this.hideControlsTimer);
+            this.controlsVisible = true;
+        },
+
+        // Shows the controls, then hides them after 2.5 s without pointer movement while the
+        // video plays, unless the pointer is on a control or a control has the keyboard focus.
+        showControls() {
+            this.keepControls();
+            this.hideControlsTimer = setTimeout(() => {
+                const inUse = [this.$refs.controls, this.$refs.commentControls]
+                    .some((element) => element?.matches(':hover, :has(:focus-visible)'));
+
+                if (this.isPlaying && !inUse) {
+                    this.controlsVisible = false;
+                }
+            }, 2500);
+        },
+
+        hideControls() {
+            clearTimeout(this.hideControlsTimer);
+            if (this.isPlaying) {
+                this.controlsVisible = false;
+            }
+        },
+
         destroy() {
+            clearTimeout(this.hideControlsTimer);
+
             if (this.seekTranscriptHandler) {
                 window.removeEventListener('seek-transcript', this.seekTranscriptHandler);
             }

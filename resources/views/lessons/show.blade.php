@@ -29,6 +29,11 @@
                             x-on:lesson-player-current-time-request.window="captureCurrentTime()"
                             x-on:lesson-player-seek.window="seek($event.detail.seconds)"
                             x-on:comment-marker-added.window="addMarker($event.detail.seconds)"
+                            x-on:mousemove="showControls()"
+                            x-on:mouseleave="hideControls()"
+                            x-on:touchstart.passive="showControls()"
+                            x-on:focusin="showControls()"
+                            :class="{ 'cursor-none': !controlsVisible }"
                             data-playlist="{{ $lesson->video->playlistUrl() }}"
                             data-lesson-player>
 
@@ -50,7 +55,9 @@
                                 @endif
                             </video>
 
-                            <div class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white">
+                            <div x-ref="controls"
+                                class="pointer-events-none absolute inset-x-4 bottom-3 z-10 rounded-lg bg-black/75 p-3 text-white transition-opacity duration-300"
+                                :class="controlsVisible ? 'opacity-100' : 'opacity-0 [&_*]:pointer-events-none!'">
                                 <div data-player-timeline class="relative mb-2 h-5" aria-label="Timeline et repères des commentaires">
                                     <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/40"></div>
 
@@ -171,7 +178,9 @@
                             </div>
 
                             @can('create', [\App\Models\Comment::class, $lesson])
-                                <div class="pointer-events-none absolute inset-x-4 bottom-24 z-10">
+                                <div x-ref="commentControls"
+                                    class="pointer-events-none absolute inset-x-4 bottom-24 z-10 transition-opacity duration-300"
+                                    :class="controlsVisible ? 'opacity-100' : 'opacity-0 [&_*]:pointer-events-none!'">
                                     <div class="flex justify-start">
                                         <button
                                             type="button"
