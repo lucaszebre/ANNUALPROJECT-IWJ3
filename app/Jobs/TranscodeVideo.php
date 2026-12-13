@@ -79,6 +79,13 @@ class TranscodeVideo implements ShouldQueue
 
         try {
             $source = $this->download($workDir);
+
+            if ($source === null) {
+                $this->refuseOversizeSource();
+
+                return;
+            }
+
             $probe = $this->probe($source);
             $renditions = $this->renditionsFor($probe);
 
@@ -142,9 +149,34 @@ class TranscodeVideo implements ShouldQueue
     }
 
     /**
-     * Copies the source to the worker's disk as a stream: it can be several GB.
+     * The signed upload URL stays valid after store() has checked the file, so the source on the
+     * storage can have been replaced with a larger one (#127). Such a video fails at once, without
+     * a retry, and its source is deleted so it takes no space.
      */
-    private function download(string $workDir): string
+    private function refuseOversizeSource(): void
+    {
+        Storage::disk('s3')->delete($this->video->source_path);
+        $this->video->update(['status' => VideoStatus::Failed]);
+
+        $this->fail(new RuntimeException("The source of video {$this->video->id} is larger than the file that was accepted."));
+    }
+
+    /**
+     * The most the source may weigh: what store() measured when it accepted the upload.
+     */
+    private function acceptedSourceBytes(): int
+    {
+        $max = (int) config('videos.max_upload_bytes');
+
+        // 0 (the column default) means the size was never measured.
+        return $this->video->size_bytes > 0 ? min($max, $this->video->size_bytes) : $max;
+    }
+
+    /**
+     * Copies the source to the worker's disk as a stream: it can be several GB. Stops one byte
+     * past the accepted size, so a replaced source is not downloaded whole; null when it is larger.
+     */
+    private function download(string $workDir): ?string
     {
         $local = "{$workDir}/source.".pathinfo($this->video->source_path, PATHINFO_EXTENSION);
         $input = Storage::disk('s3')->readStream($this->video->source_path);
@@ -154,15 +186,20 @@ class TranscodeVideo implements ShouldQueue
         }
 
         $output = fopen($local, 'wb');
+        $limit = $this->acceptedSourceBytes();
 
         try {
-            stream_copy_to_stream($input, $output);
+            $copied = stream_copy_to_stream($input, $output, $limit + 1);
         } finally {
             fclose($input);
             fclose($output);
         }
 
-        return $local;
+        if ($copied === false) {
+            throw new RuntimeException("Cannot read the source of video {$this->video->id}.");
+        }
+
+        return $copied > $limit ? null : $local;
     }
 
     /**

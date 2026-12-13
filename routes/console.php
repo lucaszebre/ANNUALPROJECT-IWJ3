@@ -26,3 +26,9 @@ Schedule::command('analytics:aggregate-retention')
     ->everyTenMinutes()
     ->withoutOverlapping()
     ->onOneServer();
+
+// Uploads never claimed by a video (#127): they would otherwise stay on the storage forever.
+Schedule::command('videos:delete-unclaimed-uploads')
+    ->dailyAt('04:00')
+    ->withoutOverlapping()
+    ->onOneServer();

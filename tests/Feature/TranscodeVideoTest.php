@@ -199,3 +199,37 @@ it('uploads nothing when the video is deleted while it is transcoded', function 
         ->and(File::isDirectory(storage_path("app/transcoding/{$this->video->id}")))->toBeFalse();
     Queue::assertNotPushed(TranscribeVideo::class);
 });
+
+it('fails at once and deletes a source that grew after the upload was accepted', function () {
+    fakeFfmpeg();
+    // store() accepted 12 bytes; the signed URL was then used again for a larger file.
+    Storage::disk('s3')->put($this->video->source_path, str_repeat('x', 5000));
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Failed);
+    Storage::disk('s3')->assertMissing($this->video->source_path);
+    Process::assertNothingRan();
+    Queue::assertNotPushed(TranscribeVideo::class);
+});
+
+it('refuses a source over the upload limit when its size was never measured', function () {
+    fakeFfmpeg();
+    config(['videos.max_upload_bytes' => 100]);
+    $this->video->update(['size_bytes' => 0]);
+    Storage::disk('s3')->put($this->video->source_path, str_repeat('x', 101));
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Failed);
+    Process::assertNothingRan();
+});
+
+it('transcodes a source whose size was never measured when it is within the upload limit', function () {
+    fakeFfmpeg();
+    $this->video->update(['size_bytes' => 0]);
+
+    (new TranscodeVideo($this->video))->handle();
+
+    expect($this->video->fresh()->status)->toBe(VideoStatus::Ready);
+});
