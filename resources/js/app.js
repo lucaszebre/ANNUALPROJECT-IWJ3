@@ -17,10 +17,18 @@ document.addEventListener('alpine:init', () => {
         isPlaying: false,
         isMuted: false,
         captionsEnabled: false,
+        controlsVisible: true,
+        hideControlsTimer: null,
+        lastPointerType: 'mouse',
+        ignoreNextClick: false,
+        lastInput: 'mouse',
 
         async init() {
             const source = this.$el.dataset.playlist;
             const video = this.$refs.video;
+
+            // Controls stay while paused; they fade out a few seconds after playback starts.
+            this.$watch('isPlaying', (playing) => (playing ? this.showControls() : this.keepControls()));
 
             if (!source || !video) {
                 this.error = true;
@@ -359,7 +367,93 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        keepControls() {
+            clearTimeout(this.hideControlsTimer);
+            this.controlsVisible = true;
+        },
+
+        // True while a control is in use: a speed or quality menu has the focus, a control has
+        // the keyboard focus, or (with a mouse) the pointer is on a control. Touch is left out of
+        // the hover check: mobile browsers keep :hover on the last control tapped.
+        controlsInUse(checkHover = true) {
+            const active = document.activeElement;
+
+            return [this.$refs.controls, this.$refs.commentControls].some((element) => {
+                if (!element) {
+                    return false;
+                }
+
+                const menuOpen = active?.tagName === 'SELECT' && element.contains(active);
+                const hovered = checkHover && this.lastPointerType !== 'touch' && element.matches(':hover');
+
+                return menuOpen || hovered || element.matches(':has(:focus-visible)');
+            });
+        },
+
+        // Shows the controls, then hides them after 2.5 s without movement while the video plays.
+        // While a control is in use the timer starts again, so they hide once it no longer is.
+        showControls() {
+            this.keepControls();
+            this.hideControlsTimer = setTimeout(() => {
+                if (!this.isPlaying) {
+                    return;
+                }
+
+                if (this.controlsInUse()) {
+                    this.showControls();
+                } else {
+                    this.controlsVisible = false;
+                }
+            }, 2500);
+        },
+
+        onPointerDown(event) {
+            this.lastPointerType = event.pointerType;
+            this.lastInput = event.pointerType;
+            // A tap on hidden controls only reveals them: it must not also press the control
+            // under the finger (the controls are visible again when the click is dispatched).
+            this.ignoreNextClick = !this.controlsVisible && event.pointerType !== 'mouse';
+        },
+
+        // A menu keeps the focus after a pick, which would keep the bar up: give the focus back
+        // after a pick with the mouse or a finger. Keyboard users keep it for the arrow keys.
+        releaseMenu(event) {
+            if (this.lastInput !== 'keyboard') {
+                event.target.blur();
+            }
+        },
+
+        ignoreRevealClick(event) {
+            if (this.ignoreNextClick) {
+                this.ignoreNextClick = false;
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        },
+
+        // The mouse left the player: hide now, unless a control has the focus. Browsers also send
+        // a mouseleave after a tap, so touch input is left out.
+        hideControls() {
+            if (this.lastPointerType !== 'mouse') {
+                return;
+            }
+
+            clearTimeout(this.hideControlsTimer);
+
+            if (!this.isPlaying) {
+                return;
+            }
+
+            if (this.controlsInUse(false)) {
+                this.showControls();
+            } else {
+                this.controlsVisible = false;
+            }
+        },
+
         destroy() {
+            clearTimeout(this.hideControlsTimer);
+
             if (this.seekTranscriptHandler) {
                 window.removeEventListener('seek-transcript', this.seekTranscriptHandler);
             }
