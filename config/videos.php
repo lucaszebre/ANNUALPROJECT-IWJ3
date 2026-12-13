@@ -24,12 +24,6 @@ return [
     'upload_url_ttl_minutes' => 60,
 
     /*
-    | An uploaded folder no video points to is deleted once none of its files changed for this
-    | long (videos:delete-unclaimed-uploads): longer than any upload and its store() call.
-    */
-    'unclaimed_upload_hours' => 24,
-
-    /*
     | HLS renditions made by the transcoding job, smallest first. A rendition taller than
     | the source is skipped, except the smallest one, so every video gets at least one.
     | Bitrates are in kbit/s.
