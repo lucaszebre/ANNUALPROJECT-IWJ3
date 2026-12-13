@@ -221,6 +221,23 @@ describe('video storage quota (#40)', function () {
         requestUploadUrl($this->lesson, ['size' => 4_000])->assertOk();
     });
 
+    it('deletes an upload that was never finalised with store() the next day', function () {
+        $this->actingAs($this->teacher);
+        requestUploadUrl($this->lesson, ['size' => 3_000])->assertOk();
+        $path = pendingUploadPath($this->lesson);
+        // The browser sent the file, then the tab was closed before store().
+        Storage::disk('s3')->put($path, str_repeat('x', 3_000));
+
+        $this->artisan('videos:delete-unclaimed-uploads')->assertSuccessful();
+        Storage::disk('s3')->assertExists($path);
+
+        $this->travel(25)->hours();
+        $this->artisan('videos:delete-unclaimed-uploads')->assertSuccessful();
+
+        Storage::disk('s3')->assertMissing($path);
+        expect(Video::count())->toBe(1);
+    });
+
     it('frees the space when the lesson and its video are deleted', function () {
         $this->actingAs($this->teacher);
         requestUploadUrl($this->lesson, ['size' => 5_000])->assertUnprocessable();
