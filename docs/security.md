@@ -63,6 +63,9 @@ The OWASP ZAP baseline scan of production found **no High alert and 4 Medium ale
 ## Authentication
 
 - Login: 5 attempts per minute per email and IP (`FortifyServiceProvider`). Caddy passes the real client IP to PHP-FPM.
+- Registration: 5 "email already taken" answers per minute per IP (`CreateNewUser`), and 30 attempts of any kind per minute per IP against bulk sign-ups (`ThrottleAuthForms`, limiter in `FortifyServiceProvider`). Only the taken-email error tells whether an account exists, so only it gets the tight limit: a class registering together from one IP is not blocked.
+- Registration still answers "email already taken": a generic answer would need a confirmation email, which waits for email verification (#128). The tight limit above keeps probing for accounts slow.
+- Password reset links: 5 requests per minute per IP (`ThrottleAuthForms`).
 - Passwords: at least 12 characters with upper case, lower case and a number (`PasswordValidationRules`). Guesses of the current password on the profile forms are limited (`LimitsCurrentPasswordGuesses`).
 - Password reset: the response does not say whether the email exists, and the broker sends at most one link per email every 60 s (`config/auth.php`).
 
@@ -105,7 +108,6 @@ None of these is high severity. Each has an issue for after the delivery.
 2. **The media files are not checked beyond their declared type** (#126). ffmpeg and ffprobe detect the format from the content. Forcing `-protocol_whitelist file` on every call and refusing a file whose `format_name` is not mp4/mov, Matroska or WebM would close the remaining attack surface of crafted media files.
 3. **A signed upload URL stays valid 60 minutes** (#127) (`videos.upload_url_ttl_minutes`), also after `store()` has checked the file. The transcoding job records the real size again, so the quota catches up, but a bucket lifecycle rule for unclaimed uploads and a shorter TTL would be tighter.
 4. **Email addresses are not verified** (#128) (`Features::emailVerification()` is off). Someone can register with an address they do not own. With invitations (#94), accepting one still needs the signed link sent to that address.
-5. **Registration has no rate limit** (#129), and its "email already taken" error tells whether an account exists.
-6. **Changing the password does not end the other sessions** (#130) (no `AuthenticateSession` middleware).
-7. **Playback URLs stay valid 6 hours** (#131) (`videos.playback_url_ttl_minutes`), so a member removed from a course keeps that much access to a video they already opened.
-8. **Markdown images may load from any `https:` host** (#132), so a teacher can embed a tracking pixel in a lesson.
+5. **Changing the password does not end the other sessions** (#130) (no `AuthenticateSession` middleware).
+6. **Playback URLs stay valid 6 hours** (#131) (`videos.playback_url_ttl_minutes`), so a member removed from a course keeps that much access to a video they already opened.
+7. **Markdown images may load from any `https:` host** (#132), so a teacher can embed a tracking pixel in a lesson.
