@@ -29,7 +29,7 @@ COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr
 # Add gd / exif here later if image processing is needed.
 # ffmpeg (with ffprobe) is used by the TranscodeVideo and TranscribeVideo jobs.
 RUN install-php-extensions pdo_pgsql pcntl intl zip bcmath opcache \
-    && apk add --no-cache fcgi ffmpeg
+    && apk add --no-cache fcgi ffmpeg docker-cli
 COPY docker/php/app.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-app.conf
 WORKDIR /var/www/html

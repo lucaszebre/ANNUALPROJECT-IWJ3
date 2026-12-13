@@ -4,14 +4,19 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\CoursePublicationController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExerciseController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\LessonOrderController;
 use App\Http\Controllers\LessonPageController;
+use App\Http\Controllers\LessonPrerequisiteController;
 use App\Http\Controllers\LessonVideoUploadController;
 use App\Http\Controllers\MarkdownPreviewController;
 use App\Http\Controllers\OrganizationSelectionController;
+use App\Http\Controllers\PlaybackEventController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TeachingAnalyticsController;
 use App\Http\Controllers\TeachingController;
 use App\Http\Controllers\VideoPlaylistController;
 use Illuminate\Support\Facades\Route;
@@ -32,7 +37,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/profile', ProfileController::class)->name('profile');
 
     Route::middleware('organization.selected')->group(function (): void {
-        Route::view('/dashboard', 'dashboard')->name('dashboard');
+        Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
         Route::get('/mes-apprentissages', LearningController::class)->name('learning');
         Route::view('/search', 'search.index')->name('search');
@@ -43,6 +48,12 @@ Route::middleware('auth')->group(function (): void {
             ->name('lessons.complete');
         Route::delete('/lessons/{lesson}/complete', [LessonPageController::class, 'uncomplete'])
             ->name('lessons.uncomplete');
+
+        Route::put('/lessons/{lesson}/prerequisites', [LessonPrerequisiteController::class, 'update'])
+            ->name('lessons.prerequisites.update');
+
+        Route::get('/lessons/{lesson}/exercise/edit', [ExerciseController::class, 'edit'])
+            ->whereUuid('lesson')->name('lessons.exercise.edit');
 
         Route::post('/lessons/{lesson}/video/upload-url', [LessonVideoUploadController::class, 'create'])
             ->name('lessons.video.upload-url');
@@ -55,6 +66,11 @@ Route::middleware('auth')->group(function (): void {
             ->name('videos.hls.rendition');
         Route::get('/videos/{video}/subtitles.vtt', [VideoPlaylistController::class, 'subtitles'])
             ->whereUuid('video')->name('videos.subtitles');
+
+        // The player sends a batch every 30 s: 60 a minute leaves room for several tabs.
+        Route::post('/videos/{video}/playback-events', [PlaybackEventController::class, 'store'])
+            ->middleware('throttle:60,1')
+            ->name('videos.playback-events.store');
 
         Route::post('/courses', [CourseController::class, 'store'])->name('courses.store');
         Route::put('/courses/{course}', [CourseController::class, 'update'])->whereUuid('course')->name('courses.update');
@@ -81,6 +97,7 @@ Route::middleware('auth')->group(function (): void {
             ->whereUuid('lesson')->name('lessons.destroy');
 
         Route::get('/teaching', [TeachingController::class, 'index'])->name('teaching');
+        Route::get('/teaching/analytics', TeachingAnalyticsController::class)->name('teaching.analytics');
         Route::get('/teaching/courses/create', [TeachingController::class, 'createCourse'])
             ->name('teaching.courses.create');
         Route::get('/teaching/courses/{course}', [TeachingController::class, 'editCourse'])

@@ -5,8 +5,10 @@ namespace App\Support;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use WeakMap;
 
 /**
  * A student's progress in one course, computed from lesson_completions and
@@ -20,6 +22,35 @@ class CourseProgress
 
     /** @var Collection<int|string, Collection<int, string>> prerequisite ids by lesson id */
     private Collection $prerequisites;
+
+    /** @var WeakMap<Request, array<string, self>>|null instances shared within a request */
+    private static ?WeakMap $shared = null;
+
+    /**
+     * The same instance for a course and user during one request: LessonPolicy runs for every
+     * comment of the lesson page (CommentPolicy asks it), and would otherwise query the
+     * completions each time. Keyed by request, and cleared when a completion is written
+     * (LessonCompletions), so a check never sees stale completions.
+     */
+    public static function shared(Course $course, ?User $user): self
+    {
+        self::$shared ??= new WeakMap;
+        $request = request();
+        $instances = self::$shared[$request] ?? [];
+        $key = $course->id.'|'.($user->id ?? '');
+
+        if (! isset($instances[$key])) {
+            $instances[$key] = new self($course, $user);
+            self::$shared[$request] = $instances;
+        }
+
+        return $instances[$key];
+    }
+
+    public static function forgetShared(): void
+    {
+        self::$shared = null;
+    }
 
     public function __construct(private Course $course, private ?User $user)
     {

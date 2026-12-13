@@ -47,6 +47,8 @@ main() {
 
     # 1. Build while the current version keeps serving.
     $compose build
+    # The images the sandbox runs student code in: started with --pull never, so built on this host.
+    sh scripts/build-sandbox-images.sh
 
     # 2. Migrations run before the new code: they must stay compatible with the running version.
     $compose up -d --wait postgres garage
@@ -56,9 +58,12 @@ main() {
     # 3. The web app, with no downtime.
     docker rollout -f compose.prod.yml app
 
+    # The Docker API proxy of the sandbox: started if missing, otherwise left alone.
+    $compose up -d --no-deps docker-proxy
+
     # 4. Workers finish their current job, then are replaced. Forced: compose does not always see
     #    that the app-prod tag now points to a new image, and would leave them on the old code.
-    $compose up -d --no-deps --force-recreate queue queue-transcoding queue-transcription scheduler
+    $compose up -d --no-deps --force-recreate queue queue-transcoding queue-transcription scheduler queue-sandbox
 
     # 5. Caddy is only started if missing, then reloaded: never restarted.
     $compose up -d --no-deps --remove-orphans web

@@ -37,6 +37,9 @@
     --color-sky-ink: #32657c;
     --color-code: #162c27;
     --color-code-muted: #a7beb2;
+    /* Data marks of the charts (#38): the primary green one step more saturated, so a single
+       series reads as colour, not grey (dataviz chroma floor); tracks use --color-soft. */
+    --color-chart: #1a7a50;
 
     /* Type scale used by the mockups (Inter for text, Manrope for titles) */
     --text-2xs: 0.75rem;

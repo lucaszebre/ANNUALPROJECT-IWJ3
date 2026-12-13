@@ -18,13 +18,14 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-/** Prepares audio and fans a video out into independently retryable Whisper chunks. */
 use Throwable;
 
 /**
- * Transcribes a ready video with Whisper. Queued by TranscodeVideo; the Whisper part is added with #31.
+ * Prepares the audio of a ready video and fans it out into
+ * independently retryable Whisper chunks (TranscribeVideoChunk).
  *
- * A video deleted before the job starts drops the job.
+ * Queued by TranscodeVideo. A video deleted before the job
+ * starts drops the job.
  */
 #[DeleteWhenMissingModels]
 class TranscribeVideo implements ShouldQueue
