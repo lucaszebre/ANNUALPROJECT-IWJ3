@@ -210,6 +210,11 @@
                     @endif
                 </section>
 
+                {{-- Transcript search --}}
+                @if ($lesson->video)
+                    @livewire('lessons.transcript-search', ['lesson' => $lesson])
+                @endif
+
                 {{-- Lesson content --}}
                 <section class="rounded-panel border border-line bg-white p-5 sm:p-8">
                     <h2 class="text-title-sm">Contenu de la leçon</h2>

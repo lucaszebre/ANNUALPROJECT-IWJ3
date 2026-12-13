@@ -64,8 +64,10 @@ document.addEventListener('alpine:init', () => {
             }
 
             const requestedTime = new URLSearchParams(window.location.search).get('t');
-            if (requestedTime !== null && /^\d+$/.test(requestedTime)) {
+
+            if (requestedTime !== null && /^\d+(\.\d+)?$/.test(requestedTime)) {
                 this.initialTimecode = Number(requestedTime);
+
                 const seekToRequestedTime = () => {
                     if (Number.isFinite(video.duration) && video.duration > 0) {
                         this.seek(this.initialTimecode, false);
@@ -73,12 +75,27 @@ document.addEventListener('alpine:init', () => {
                         video.removeEventListener('durationchange', seekToRequestedTime);
                     }
                 };
+
                 video.addEventListener('loadedmetadata', seekToRequestedTime);
                 video.addEventListener('durationchange', seekToRequestedTime);
+
                 if (video.readyState >= 1) {
                     seekToRequestedTime();
                 }
             }
+
+            this.seekTranscriptHandler = (event) => {
+                const startMs = Number(event.detail?.startMs);
+
+                if (!Number.isFinite(startMs) || startMs < 0) {
+                    return;
+                }
+
+                this.seek(startMs / 1000, false);
+                video.play().catch(() => {});
+            };
+
+            window.addEventListener('seek-transcript', this.seekTranscriptHandler);
 
             try {
                 const { default: Hls } = await import('hls.js');
@@ -198,38 +215,38 @@ document.addEventListener('alpine:init', () => {
 
         setVolume(value) {
             const volume = Number(value);
-        
+
             if (!Number.isFinite(volume)) {
                 return;
             }
-        
+
             const video = this.$refs.video;
-        
+
             video.volume = Math.max(0, Math.min(1, volume));
             video.muted = volume === 0;
-        
+
             this.updateTimeline?.();
         },
-        
+
         setPlaybackRate(value) {
             const rate = Number(value);
-        
+
             if (!Number.isFinite(rate) || rate <= 0) {
                 return;
             }
-        
+
             this.$refs.video.playbackRate = rate;
         },
-        
+
         toggleCaptions() {
             const tracks = this.$refs.video.textTracks;
-        
+
             if (!tracks || tracks.length === 0) {
                 return;
             }
-        
+
             this.captionsEnabled = !this.captionsEnabled;
-        
+
             for (const track of tracks) {
                 if (track.kind === 'subtitles' || track.kind === 'captions') {
                     track.mode = this.captionsEnabled ? 'showing' : 'disabled';
@@ -240,18 +257,18 @@ document.addEventListener('alpine:init', () => {
         async toggleFullscreen() {
             const player = this.$el;
             const video = this.$refs.video;
-        
+
             try {
                 if (document.fullscreenElement) {
                     await document.exitFullscreen();
                     return;
                 }
-        
+
                 if (player.requestFullscreen) {
                     await player.requestFullscreen();
                     return;
                 }
-        
+
                 if (typeof video.webkitEnterFullscreen === 'function') {
                     video.webkitEnterFullscreen();
                 }
@@ -325,15 +342,15 @@ document.addEventListener('alpine:init', () => {
         seek(seconds, shouldScroll = true) {
             const video = this.$refs.video;
             const requested = Number(seconds);
-        
+
             if (!Number.isFinite(requested) || requested < 0) {
                 return;
             }
-        
+
             video.currentTime = Number.isFinite(video.duration)
                 ? Math.min(requested, video.duration)
                 : requested;
-        
+
             if (shouldScroll) {
                 this.$el.scrollIntoView({
                     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -343,6 +360,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         destroy() {
+            if (this.seekTranscriptHandler) {
+                window.removeEventListener('seek-transcript', this.seekTranscriptHandler);
+            }
+
             this.hls?.destroy();
             const video = this.$refs.video;
             video?.removeEventListener('timeupdate', this.updateTimeline);
