@@ -38,7 +38,7 @@
                                 aria-label="Vidéo de la leçon"
                                 data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
 
-                                @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                     <track
                                         kind="subtitles"
                                         x-ref="subtitlesTrack"
@@ -135,7 +135,7 @@
                                             <option value="2">2x</option>
                                         </select>
                                         
-                                        @if (\Illuminate\Support\Facades\Route::has('videos.subtitles') && $lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
+                                        @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
                                             <button
                                                 type="button"
                                                 x-on:click="toggleCaptions()"
