@@ -28,10 +28,10 @@
 
         <x-card title="Quotas">
             <dl class="flex flex-col gap-1.5 text-sm">
-                <div class="flex justify-between gap-3"><dt class="text-muted">Stockage vidéo</dt><dd class="font-semibold">{{ \Illuminate\Support\Number::fileSize($organization->video_storage_quota_bytes) }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-muted">Exécutions de code / mois</dt><dd class="font-semibold">{{ number_format($organization->code_runs_quota_monthly, 0, ',', ' ') }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-muted">Stockage vidéo</dt><dd class="font-semibold">{{ \Illuminate\Support\Number::fileSize($videoStorageUsed, precision: 1) }} / {{ \Illuminate\Support\Number::fileSize($organization->video_storage_quota_bytes) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-muted">Exécutions de code / mois</dt><dd class="font-semibold">{{ number_format($codeRunsUsed, 0, ',', ' ') }} / {{ number_format($organization->code_runs_quota_monthly, 0, ',', ' ') }}</dd></div>
             </dl>
-            <p class="text-2xs text-muted">Limites fixées par la plateforme pour votre organisation.</p>
+            <p class="text-2xs text-muted">Utilisé / limite fixée par la plateforme. Au-delà, les nouveaux envois de vidéos ou de code sont refusés.</p>
         </x-card>
     </div>
 </x-admin.layout>

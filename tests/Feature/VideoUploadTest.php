@@ -160,3 +160,73 @@ it('deletes an uploaded file that is larger than announced', function () {
     Storage::disk('s3')->assertMissing($path);
     expect(Video::count())->toBe(0);
 });
+
+describe('video storage quota (#40)', function () {
+    beforeEach(function () {
+        $this->organization->update(['video_storage_quota_bytes' => 10_000]);
+        // A video of another lesson of the organisation already takes 6 000 bytes.
+        Video::factory()->for(Lesson::factory()->for($this->lesson->course))->create([
+            'organization_id' => $this->organization->id,
+            'size_bytes' => 6_000,
+        ]);
+    });
+
+    it('refuses an upload URL for a video larger than the storage left', function () {
+        $this->actingAs($this->teacher);
+
+        requestUploadUrl($this->lesson, ['size' => 4_001])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('video');
+
+        expect(pendingUploadPath($this->lesson))->toBeNull();
+    });
+
+    it('accepts a video that exactly fills the storage left', function () {
+        Queue::fake();
+        $this->actingAs($this->teacher);
+        requestUploadUrl($this->lesson, ['size' => 4_000])->assertOk();
+        Storage::disk('s3')->put(pendingUploadPath($this->lesson), str_repeat('x', 4_000));
+
+        $this->postJson(route('lessons.video.store', $this->lesson), ['language' => 'fr'])->assertCreated();
+
+        expect($this->lesson->video()->value('size_bytes'))->toBe(4_000);
+    });
+
+    it('deletes an uploaded file that turns out larger than the storage left', function () {
+        Queue::fake();
+        $this->actingAs($this->teacher);
+        requestUploadUrl($this->lesson, ['size' => 100])->assertOk();
+        $path = pendingUploadPath($this->lesson);
+        Storage::disk('s3')->put($path, str_repeat('x', 4_001));
+
+        $this->postJson(route('lessons.video.store', $this->lesson), ['language' => 'fr'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('video');
+
+        Storage::disk('s3')->assertMissing($path);
+        expect($this->lesson->video()->exists())->toBeFalse()
+            ->and(pendingUploadPath($this->lesson))->toBeNull();
+        Queue::assertNothingPushed();
+    });
+
+    it('does not count the videos of other organisations', function () {
+        $other = Organization::factory()->create();
+        $otherCourse = Course::factory()->for($other)->create();
+        Video::factory()->for(Lesson::factory()->for($otherCourse))->create([
+            'organization_id' => $other->id,
+            'size_bytes' => 1_000_000,
+        ]);
+
+        $this->actingAs($this->teacher);
+        requestUploadUrl($this->lesson, ['size' => 4_000])->assertOk();
+    });
+
+    it('frees the space when the lesson and its video are deleted', function () {
+        $this->actingAs($this->teacher);
+        requestUploadUrl($this->lesson, ['size' => 5_000])->assertUnprocessable();
+
+        Video::query()->where('size_bytes', 6_000)->firstOrFail()->lesson->delete();
+
+        requestUploadUrl($this->lesson, ['size' => 5_000])->assertOk();
+    });
+});

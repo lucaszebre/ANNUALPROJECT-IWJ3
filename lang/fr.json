@@ -15,5 +15,6 @@
     "Passed": "Réussi",
     "Failed": "Échoué",
     "Error": "Erreur",
-    "The reference run is not finished: nothing was saved. Try again once it is graded.": "La solution de référence est encore en cours d’exécution : rien n’a été enregistré. Réessayez une fois le résultat affiché."
+    "The reference run is not finished: nothing was saved. Try again once it is graded.": "La solution de référence est encore en cours d’exécution : rien n’a été enregistré. Réessayez une fois le résultat affiché.",
+    "This video does not fit in the video storage of your organisation (:remaining left).": "Cette vidéo ne tient pas dans l’espace de stockage vidéo de votre organisation (:remaining restants)."
 }
