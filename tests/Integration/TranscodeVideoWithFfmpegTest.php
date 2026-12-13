@@ -107,7 +107,6 @@ it('transcodes a real video to playable HLS', function (bool $audio) {
         ->and(collect($streams)->contains('codec_type', 'audio'))->toBe($audio);
 })->with(['with sound' => true, 'without sound' => false]);
 
-
 it('transcodes a real WebM video to playable HLS', function () {
     $webmInput = storage_path('framework/testing/input.webm');
 
@@ -130,7 +129,7 @@ it('transcodes a real WebM video to playable HLS', function () {
     expect($video->status)->toBe(VideoStatus::Ready)
         ->and($video->duration_seconds)->toBe(8)
         ->and($disk->get($video->hls_path))
-            ->toContain('RESOLUTION=640x360');
+        ->toContain('RESOLUTION=640x360');
 
     $playlist = $disk->get(
         'organizations/org/videos/webm-test/hls/360p/index.m3u8'
