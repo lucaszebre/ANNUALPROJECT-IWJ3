@@ -161,6 +161,20 @@ it('deletes an uploaded file that is larger than announced', function () {
     expect(Video::count())->toBe(0);
 });
 
+it('refuses an empty uploaded file and deletes it', function () {
+    $this->actingAs($this->teacher);
+    requestUploadUrl($this->lesson, ['size' => 100])->assertOk();
+    $path = pendingUploadPath($this->lesson);
+    Storage::disk('s3')->put($path, '');
+
+    $this->postJson(route('lessons.video.store', $this->lesson), ['language' => 'fr'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['video' => 'The video file is empty.']);
+
+    Storage::disk('s3')->assertMissing($path);
+    expect(Video::count())->toBe(0);
+});
+
 describe('video storage quota (#40)', function () {
     beforeEach(function () {
         $this->organization->update(['video_storage_quota_bytes' => 10_000]);

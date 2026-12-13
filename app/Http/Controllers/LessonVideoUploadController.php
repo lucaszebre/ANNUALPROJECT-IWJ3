@@ -76,6 +76,15 @@ class LessonVideoUploadController extends Controller
 
         $size = $disk->size($path);
 
+        // An empty file is no video. Saved with size_bytes 0, it would also lift the size check
+        // of TranscodeVideo, which reads 0 as "never measured", while the signed URL still works.
+        if ($size === 0) {
+            $disk->delete($path);
+            $request->session()->forget($this->sessionKey($lesson));
+
+            throw ValidationException::withMessages(['video' => 'The video file is empty.']);
+        }
+
         // The size given in step 1 is the browser's word: check the real file.
         if ($size > config('videos.max_upload_bytes')) {
             $disk->delete($path);

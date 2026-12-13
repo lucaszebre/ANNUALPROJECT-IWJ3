@@ -79,6 +79,13 @@ class TranscodeVideo implements ShouldQueue
 
         try {
             $source = $this->download($workDir);
+
+            if ($source === null) {
+                $this->refuseOversizeSource();
+
+                return;
+            }
+
             $probe = $this->probe($source);
 
             if (! $this->hasSupportedFormat($probe['format_name'])) {
@@ -153,9 +160,41 @@ class TranscodeVideo implements ShouldQueue
     }
 
     /**
-     * Copies the source to the worker's disk as a stream: it can be several GB.
+     * The signed upload URL stays valid after store() has checked the file, so the source on the
+     * storage can have been replaced with a larger one (#127). Such a video fails at once, without
+     * a retry, and its source is deleted so it takes no space.
      */
-    private function download(string $workDir): string
+    private function refuseOversizeSource(): void
+    {
+        // Left on the storage, the file would take space for a video that failed: let the retry
+        // try again rather than fail now.
+        if (! Storage::disk('s3')->delete($this->video->source_path)) {
+            throw new RuntimeException("Cannot delete the oversized source of video {$this->video->id}.");
+        }
+
+        $this->video->update(['status' => VideoStatus::Failed]);
+
+        $this->fail(new RuntimeException("The source of video {$this->video->id} is larger than the file that was accepted."));
+    }
+
+    /**
+     * The most the source may weigh: what store() measured when it accepted the upload.
+     */
+    private function acceptedSourceBytes(): int
+    {
+        // The size store() measured is the limit, so lowering videos.max_upload_bytes does not
+        // fail videos already accepted. 0 (the column default) means it was never measured:
+        // store() refuses empty files, so only rows older than the measurement have it.
+        return $this->video->size_bytes > 0
+            ? $this->video->size_bytes
+            : (int) config('videos.max_upload_bytes');
+    }
+
+    /**
+     * Copies the source to the worker's disk as a stream: it can be several GB. Stops one byte
+     * past the accepted size, so a replaced source is not downloaded whole; null when it is larger.
+     */
+    private function download(string $workDir): ?string
     {
         $local = "{$workDir}/source.".pathinfo($this->video->source_path, PATHINFO_EXTENSION);
         $input = Storage::disk('s3')->readStream($this->video->source_path);
@@ -165,15 +204,20 @@ class TranscodeVideo implements ShouldQueue
         }
 
         $output = fopen($local, 'wb');
+        $limit = $this->acceptedSourceBytes();
 
         try {
-            stream_copy_to_stream($input, $output);
+            $copied = stream_copy_to_stream($input, $output, $limit + 1);
         } finally {
             fclose($input);
             fclose($output);
         }
 
-        return $local;
+        if ($copied === false) {
+            throw new RuntimeException("Cannot read the source of video {$this->video->id}.");
+        }
+
+        return $copied > $limit ? null : $local;
     }
 
     /**
