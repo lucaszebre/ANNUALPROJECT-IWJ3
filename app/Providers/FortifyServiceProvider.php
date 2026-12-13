@@ -59,5 +59,14 @@ class FortifyServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($key);
         });
+
+        // Every registration attempt, per IP, against bulk sign-ups. Loose, because a
+        // class registering together shares one IP. Probing for existing accounts has
+        // its own, tighter limit in CreateNewUser.
+        RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(30)->by($request->ip()));
+
+        // The broker already sends at most one link per email every 60 s; this caps
+        // how many addresses one IP can send reset emails to.
+        RateLimiter::for('password-reset-link', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
     }
 }

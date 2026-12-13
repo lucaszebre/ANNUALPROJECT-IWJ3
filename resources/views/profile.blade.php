@@ -59,6 +59,11 @@
                     @else
                         <p class="mt-9 text-body-lg leading-[1.55] text-muted">Votre compte n’est rattaché à aucune organisation pour le moment.</p>
                     @endif
+
+                    <p class="mt-6 text-sm text-muted">
+                        Vous voulez proposer vos propres cours ?
+                        <a href="{{ route('organizations.create') }}" class="font-semibold text-primary underline-offset-4 hover:underline">Créer une organisation</a>
+                    </p>
                 </section>
             </div>
 

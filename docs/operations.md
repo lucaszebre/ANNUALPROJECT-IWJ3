@@ -12,7 +12,7 @@ Production runs on one VPS with `compose.prod.yml`, at https://codecampus.fun. I
 
 ## Monitoring
 
-`.github/workflows/uptime.yml` checks production from GitHub's servers, outside the VPS, every 5 minutes (GitHub may run it a few minutes late). It runs `scripts/uptime-check.sh`:
+`.github/workflows/uptime.yml` checks production from GitHub's servers, outside the VPS. It asks for a run every 5 minutes, but GitHub runs scheduled workflows late or skips them when it is busy: in practice the checks have been hours apart (3 runs on 12 and 13 December 2026), so an outage can go unnoticed for a while. It runs `scripts/uptime-check.sh`:
 
 | Check | URL | Passes when |
 |---|---|---|
@@ -47,16 +47,11 @@ GitHub disables scheduled workflows of a public repository after 60 days without
 5. **Do not upgrade Docker or the system packages** during the presentation window: an upgrade restarts every container.
 6. Write what happened and what fixed it in the incident issue before it closes.
 
-## Freezing production for the presentation
+## Around the presentation
 
-Production follows `develop`, so freezing means not deploying. From **two days before** the presentation until it is over:
+There is no freeze: production keeps following `develop`, and every merged pull request goes live a few minutes later. Every pull request needs an approval before it is merged and runs the CI, and the uptime checks open an incident if production goes down. A deploy that breaks production is reverted as in step 4 of "When production is down".
 
-1. Merge only fixes for bugs seen in the demo, approved by the other two members.
-2. Disable the deploy workflow so nothing goes live by mistake: `gh workflow disable Deploy` (or **Actions › Deploy › ⋯ › Disable workflow**). Pull requests can still be reviewed and merged.
-3. To ship an approved fix during the freeze, enable the workflow, let the deploy run, check the site, disable it again.
-4. After the presentation: `gh workflow enable Deploy`. The next merge deploys everything merged during the freeze.
-
-Before the freeze, open the release pull request `develop` → `main` and tag `v1.0.0` (see CONTRIBUTING.md › Releases), so `main` holds what was presented.
+The release pull request `develop` → `main` is tagged `v1.0.0` for the final delivery (see CONTRIBUTING.md › Releases), so `main` holds what was handed in.
 
 ## Production secrets
 

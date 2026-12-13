@@ -62,6 +62,9 @@ class Video extends Model
         return dirname($this->source_path);
     }
 
+    /**
+     * @return BelongsTo<Lesson, $this>
+     */
     public function lesson(): BelongsTo
     {
         return $this->belongsTo(Lesson::class);
