@@ -6,7 +6,9 @@ use App\Enums\PlaybackEventType;
 use App\Models\Concerns\BelongsToOrganization;
 use Database\Factories\PlaybackEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,7 +16,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class PlaybackEvent extends Model
 {
     /** @use HasFactory<PlaybackEventFactory> */
-    use BelongsToOrganization, HasFactory;
+    use BelongsToOrganization, HasFactory, MassPrunable;
+
+    /**
+     * Old events, deleted by the scheduled `model:prune` (routes/console.php).
+     *
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('occurred_at', '<', now()->subDays(config('videos.playback_events_retention_days')));
+    }
 
     public function video(): BelongsTo
     {

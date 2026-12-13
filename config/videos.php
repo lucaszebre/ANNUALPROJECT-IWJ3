@@ -46,9 +46,35 @@ return [
     'ffmpeg_timeout_seconds' => 3300,
 
     /*
+    | Whisper.cpp settings. The model is bundled in the container so transcription
+    | never depends on a third-party service at runtime.
+    */
+    'whisper_binary' => env('WHISPER_BINARY', '/opt/whisper/bin/whisper-cli'),
+    'whisper_model' => env('WHISPER_MODEL', '/opt/whisper/models/ggml-small.bin'),
+    // Internal audio chunk size; this is not a limit on video duration.
+    'transcription_chunk_seconds' => 120,
+    'whisper_threads' => (int) env('WHISPER_THREADS', 2),
+    // Audio extraction and Whisper have separate caps; their sum plus setup fits the job timeout.
+    'audio_extraction_timeout_seconds' => 3300,
+    'whisper_timeout_seconds' => (int) env('WHISPER_TIMEOUT_SECONDS', 3000),
+
+    /*
     | How long the signed segment and thumbnail URLs given to the player stay valid.
     | Longer than a video plus its pauses: the player must reload the playlist after that.
     */
     'playback_url_ttl_minutes' => 360,
+
+    /*
+    | Playback events (play, pause, seek, heartbeat) feed the drop-off curve. They are the largest
+    | table: `model:prune` deletes them after this many days, once aggregated.
+    */
+    'playback_events_retention_days' => (int) env('PLAYBACK_EVENTS_RETENTION_DAYS', 180),
+
+    /*
+    | Most events the player may send in one request (one every ~10 s, sent every 30 s).
+    | MAX_EVENTS_PER_REQUEST in resources/js/playback-tracker.js must be the same: change both,
+    | PlaybackEventsTest fails when they differ.
+    */
+    'playback_events_per_request' => 100,
 
 ];
