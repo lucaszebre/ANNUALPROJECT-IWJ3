@@ -39,8 +39,7 @@
                                 data-playback-events-url="{{ route('videos.playback-events.store', $lesson->video) }}">
 
                                 @if ($lesson->video->transcript_status === \App\Enums\TranscriptStatus::Ready)
-                                    <track
-                                        kind="subtitles"
+                                    <track kind="subtitles"
                                         x-ref="subtitlesTrack"
                                         label="Sous-titres"
                                         src="{{ route('videos.subtitles', $lesson->video) }}"
