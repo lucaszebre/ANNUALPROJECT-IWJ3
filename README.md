@@ -147,7 +147,7 @@ If time runs short, secondary features are reduced without touching the core of 
 | Backend with business logic | Laravel: policies, actions, jobs |
 | Docker and `compose.yml` | Every service containerised, dev and production |
 | Public deployment with a domain and SSL | VPS + Caddy (Let's Encrypt) |
-| Security (CSRF, SQL injection, XSS, secrets) | Laravel CSRF middleware, Eloquent parameter binding, Blade escaping, no secrets in the repository |
+| Security (CSRF, SQL injection, XSS, secrets) | Laravel CSRF middleware, Eloquent parameter binding, Blade escaping, no secrets in the repository; audit and ZAP scan in [docs/security.md](docs/security.md) |
 
 Bonus points we are aiming for: advanced authentication (#47), observability (#48), SEO (#49), deployment automation (#50), clustering (#51).
 
