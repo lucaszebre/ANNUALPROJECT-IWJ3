@@ -70,7 +70,7 @@ The platform brings these uses together around three pillars:
 | Infrastructure  | Docker + `compose.yml`, on a 5-10 €/month VPS. No paid services.                                                                         |
 | Quality         | Pest (tests), Laravel Pint (code style), Larastan (static analysis), run in CI                                                           |
 
-The detailed decisions are recorded in `docs/adr/` (#3).
+The detailed decisions are recorded in [docs/adr/](docs/adr/) (#3).
 
 ## Architecture
 
@@ -192,7 +192,20 @@ application).
 
 ## Operations
 
-Production (https://codecampus.fun) is deployed from `develop` and checked every 5 minutes from outside the VPS; an outage opens an `incident` issue assigned to the team. Deploys, monitoring, incident steps and the presentation freeze: [docs/operations.md](docs/operations.md).
+Production (https://codecampus.fun) is deployed from `develop` on every merge and checked from outside the VPS by a scheduled GitHub workflow; an outage opens an `incident` issue assigned to the team. GitHub runs scheduled workflows late or skips them, so the checks can be hours apart. Deploys, monitoring and incident steps: [docs/operations.md](docs/operations.md).
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/business-document.md](docs/business-document.md) | Business document, 2 pages (PDF: [docs/business-document.pdf](docs/business-document.pdf)) |
+| [docs/data-model.md](docs/data-model.md) | Data model and the reasons behind it |
+| [docs/adr/](docs/adr/) | Architecture decision records (stack, queue, storage, deploys, tenant boundaries) |
+| [docs/sandbox-security.md](docs/sandbox-security.md) | Threat model of the code sandbox |
+| [docs/security.md](docs/security.md) | Security audit, ZAP scan and known limits |
+| [docs/transcription-benchmark.md](docs/transcription-benchmark.md) | Whisper.cpp transcription benchmark |
+| [docs/operations.md](docs/operations.md) | Deploys, monitoring and incident steps |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits, reviews and releases |
 
 ## Deliverables
 
