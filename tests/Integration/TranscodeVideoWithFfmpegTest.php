@@ -41,9 +41,16 @@ function makeTestVideo(string $path, int $width, int $height, bool $audio): void
         array_push($command, '-f', 'lavfi', '-i', 'sine=frequency=440:duration=8', '-c:a', 'aac');
     }
 
-    array_push($command, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-shortest', $path);
+    array_push(
+        $command,
+        '-c:v', 'libx264',
+        '-preset', 'ultrafast',
+        '-pix_fmt', 'yuv420p',
+        '-shortest',
+        $path
+    );
 
-    Process::run($command)->throw();
+    Process::timeout(180)->run($command)->throw();
 }
 
 it('transcodes a real video to playable HLS', function (bool $audio) {
