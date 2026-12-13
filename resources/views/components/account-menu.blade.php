@@ -55,6 +55,9 @@
 
         <div class="-mx-1 flex flex-col gap-4">
             <x-button variant="ghost" :href="Route::has('profile') ? route('profile') : '#'" class="w-full">Mon profil</x-button>
+            @can('administer')
+                <x-button variant="ghost" :href="route('organization.members')" class="w-full">Membres de l’organisation</x-button>
+            @endcan
 
             @if (Route::has('logout'))
                 <form method="POST" action="{{ route('logout') }}">

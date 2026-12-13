@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * user's memberships.
  *
  * @property MemberRole $role
+ * @property-read User $user
+ * @property-read Organization $organization
  * @property Carbon|null $suspended_at set when an admin suspends the member
  */
 #[Fillable(['organization_id', 'user_id', 'role', 'suspended_at'])]
