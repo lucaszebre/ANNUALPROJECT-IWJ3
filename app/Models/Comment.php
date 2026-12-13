@@ -55,6 +55,20 @@ class Comment extends Model
         $query->where('status', CommentStatus::Visible);
     }
 
+    /**
+     * The moderation queue: hidden by the filter and not reviewed yet, or with an open report.
+     */
+    #[Scope]
+    protected function awaitingModeration(Builder $query): void
+    {
+        $query->where(function (Builder $query): void {
+            $query->where(function (Builder $hidden): void {
+                $hidden->where('status', CommentStatus::Hidden)
+                    ->whereNull('moderation_reviewed_at');
+            })->orWhereHas('reports', fn (Builder $reports) => $reports->whereNull('resolved_at'));
+        });
+    }
+
     protected function casts(): array
     {
         return [

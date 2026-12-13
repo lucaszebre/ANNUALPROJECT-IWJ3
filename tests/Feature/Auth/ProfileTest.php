@@ -42,6 +42,23 @@ it('shows the organisation chosen in the session and offers to switch', function
         ->assertSee('Changer d’organisation');
 });
 
+it('leaves out an organisation the user is suspended from', function () {
+    $user = User::factory()->create();
+    $suspended = Organization::factory()->create(['name' => 'Académie Alpha']);
+    $active = Organization::factory()->create(['name' => 'École Bêta']);
+    Membership::factory()->admin()->for($suspended)->for($user)->create(['suspended_at' => now()]);
+    Membership::factory()->for($active)->for($user)->create();
+
+    $this->actingAs($user)
+        ->withSession(['current_organization_id' => $active->id])
+        ->get(route('profile'))
+        ->assertOk()
+        ->assertSee('École Bêta')
+        ->assertDontSee('Académie Alpha')
+        ->assertDontSee('Administrateur')
+        ->assertDontSee('Changer d’organisation');
+});
+
 it('updates the name and email', function () {
     $user = User::factory()->create();
 

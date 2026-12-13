@@ -15,7 +15,8 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $memberships = $user->memberships()->with('organization')->get();
+        // Not a membership suspended by an admin (#41): the user can no longer open that organisation.
+        $memberships = $user->memberships()->whereNull('suspended_at')->with('organization')->get();
 
         // The organisation chosen after login, or the first one when none is chosen yet.
         $membership = $memberships->firstWhere('organization_id', $request->session()->get('current_organization_id'))
