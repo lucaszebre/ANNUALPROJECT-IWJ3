@@ -76,7 +76,7 @@ it('allows an unverified user to request another verification email', function (
 
     $this->actingAs($user)
         ->post(route('verification.send'))
-        ->assertRedirect(route('verification.notice'));
+        ->assertRedirect('/');
 
     Notification::assertSentTo($user, VerifyEmail::class);
 });
