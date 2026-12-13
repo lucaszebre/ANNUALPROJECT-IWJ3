@@ -1,7 +1,9 @@
 name: Uptime
 
-# Checks production from outside the VPS every 5 minutes (#45). When it is down, opens an
-# "incident" issue assigned to the team (GitHub notifies them); when it is back, closes it.
+# Checks production from outside the VPS (#45). Scheduled every 5 minutes, but GitHub runs
+# scheduled workflows late or skips them under load, so runs can be hours apart.
+# When it is down, opens an "incident" issue assigned to the team (GitHub notifies them);
+# when it is back, closes it.
 # Test the failure path: run it by hand with a broken site_url. That opens an incident, and the
 # next scheduled run closes it.
 on:
